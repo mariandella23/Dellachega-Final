@@ -76,7 +76,7 @@ namespace CatacumbasWhitemore
                 Transform child = transform.GetChild(i);
                 if (child.GetComponentInChildren<Collider2D>() != null || 
                     child.GetComponentInChildren<Rigidbody2D>() != null || 
-                    child.GetComponentInChildren("Tilemap") != null ||
+                    child.GetComponentInChildren<UnityEngine.Tilemaps.Tilemap>() != null ||
                     child.name.ToLower().Contains("grid") || 
                     child.name.ToLower().Contains("dungeon") ||
                     child.name.ToLower().Contains("walls") ||

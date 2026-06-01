@@ -20,6 +20,11 @@ namespace CatacumbasWhitemore
         private bool isSprinting;
         private string currentAnimState;
 
+        private bool isHiding = false;
+        private HidingSpot currentHidingSpot;
+
+        public bool IsHiding => isHiding;
+
         private void Awake()
         {
             // Evitar duplicados: si ya existe otro PlayerController en este GameObject, destruir este y salir
@@ -125,6 +130,27 @@ namespace CatacumbasWhitemore
 
         private void Update()
         {
+            // Detectar interacción con escondites
+            if (Input.GetKeyDown(KeyCode.E))
+            {
+                if (isHiding)
+                {
+                    Unhide();
+                }
+                else if (currentHidingSpot != null)
+                {
+                    Hide();
+                }
+            }
+
+            if (isHiding)
+            {
+                movementInput = Vector2.zero;
+                isSprinting = false;
+                UpdateAnimation(); // Mantener animación Idle
+                return;
+            }
+
             // 1. Capturar entrada de movimiento (WASD / Flechas)
             movementInput.x = Input.GetAxisRaw("Horizontal");
             movementInput.y = Input.GetAxisRaw("Vertical");
@@ -154,7 +180,78 @@ namespace CatacumbasWhitemore
 
         private void FixedUpdate()
         {
+            if (isHiding)
+            {
+                if (rb != null)
+                {
+                    #pragma warning disable 0618
+                    rb.velocity = Vector2.zero;
+                    #pragma warning restore 0618
+                }
+                return;
+            }
             MovePlayer();
+        }
+
+        private void Hide()
+        {
+            isHiding = true;
+            movementInput = Vector2.zero;
+            isSprinting = false;
+            
+            if (rb != null)
+            {
+                #pragma warning disable 0618
+                rb.velocity = Vector2.zero;
+                #pragma warning restore 0618
+                rb.position = currentHidingSpot.transform.position;
+            }
+            transform.position = currentHidingSpot.transform.position;
+
+            // Opacidad reducida
+            if (spriteRenderer != null)
+            {
+                Color c = spriteRenderer.color;
+                c.a = 0.25f;
+                spriteRenderer.color = c;
+            }
+
+            // Hacer el collider trigger para pasar a través
+            Collider2D col = GetComponent<Collider2D>();
+            if (col != null)
+            {
+                col.isTrigger = true;
+            }
+
+            if (GameUI.Instance != null)
+            {
+                GameUI.Instance.ShowFeedbackMessage($"Escondido en {currentHidingSpot.spotName}. Presiona E para salir.");
+            }
+        }
+
+        private void Unhide()
+        {
+            isHiding = false;
+
+            // Restaurar opacidad
+            if (spriteRenderer != null)
+            {
+                Color c = spriteRenderer.color;
+                c.a = 1.0f;
+                spriteRenderer.color = c;
+            }
+
+            // Restaurar colisión física
+            Collider2D col = GetComponent<Collider2D>();
+            if (col != null)
+            {
+                col.isTrigger = false;
+            }
+
+            if (GameUI.Instance != null)
+            {
+                GameUI.Instance.ShowFeedbackMessage("Saliste del escondite.");
+            }
         }
 
         private void MovePlayer()
@@ -206,6 +303,8 @@ namespace CatacumbasWhitemore
         // DETECCION DE COLISIONES Y TRIGGERS
         private void OnTriggerEnter2D(Collider2D other)
         {
+            if (isHiding) return;
+
             // Colisionar con el enemigo
             if (other.CompareTag("Enemy"))
             {
@@ -222,10 +321,32 @@ namespace CatacumbasWhitemore
                     LevelManager.Instance.TryExit();
                 }
             }
+
+            // Detectar escondites
+            HidingSpot spot = other.GetComponent<HidingSpot>();
+            if (spot != null)
+            {
+                currentHidingSpot = spot;
+                if (GameUI.Instance != null)
+                {
+                    GameUI.Instance.ShowFeedbackMessage($"Presiona E para esconderte en {spot.spotName}.");
+                }
+            }
+        }
+
+        private void OnTriggerExit2D(Collider2D other)
+        {
+            HidingSpot spot = other.GetComponent<HidingSpot>();
+            if (spot != null && currentHidingSpot == spot)
+            {
+                currentHidingSpot = null;
+            }
         }
 
         private void OnCollisionEnter2D(Collision2D other)
         {
+            if (isHiding) return;
+
             // Colisionar físicamente con el enemigo (por si no es Trigger)
             if (other.gameObject.CompareTag("Enemy"))
             {

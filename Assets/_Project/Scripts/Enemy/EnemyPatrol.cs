@@ -81,6 +81,14 @@ namespace CatacumbasWhitemore
                 return;
             }
 
+            // Si el jugador está escondido, ignorarlo y continuar patrullando
+            PlayerController player = playerTransform.GetComponent<PlayerController>();
+            if (player != null && player.IsHiding)
+            {
+                Patrol();
+                return;
+            }
+
             // Calcular distancia al jugador
             float distance = Vector2.Distance(transform.position, playerTransform.position);
 
