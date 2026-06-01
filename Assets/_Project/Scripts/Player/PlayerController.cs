@@ -25,6 +25,10 @@ namespace CatacumbasWhitemore
 
         public bool IsHiding => isHiding;
 
+        private GameObject lanternAuraObj;
+        private GameObject lanternConeObj;
+        private Vector2 lastMoveDir = Vector2.down; // Dirección inicial por defecto hacia abajo
+
         private void Awake()
         {
             // Evitar duplicados: si ya existe otro PlayerController en este GameObject, destruir este y salir
@@ -48,8 +52,11 @@ namespace CatacumbasWhitemore
             rb = GetComponent<Rigidbody2D>();
             if (rb != null)
             {
+                rb.bodyType = RigidbodyType2D.Dynamic; // Forzar cuerpo dinámico para que las colisiones físicas sean activas y sólidas
                 rb.gravityScale = 0f; // Desactivar gravedad para movimiento top-down
                 rb.constraints = RigidbodyConstraints2D.FreezeRotation; // Evitar que el personaje gire físicamente
+                rb.interpolation = RigidbodyInterpolation2D.Interpolate; // Suavizar movimiento físico y evitar vibración/parpadeo de cámara
+                rb.collisionDetectionMode = CollisionDetectionMode2D.Continuous; // Evitar que el personaje atraviese paredes al correr rápido
             }
         }
 
@@ -57,8 +64,26 @@ namespace CatacumbasWhitemore
         {
             anim = GetComponent<Animator>();
             spriteRenderer = GetComponent<SpriteRenderer>();
+            if (spriteRenderer != null)
+            {
+                spriteRenderer.sortingOrder = 10; // Asegurar que el jugador se dibuje por encima de muros y suelos para evitar parpadeos de capa
+            }
+            Collider2D col = GetComponent<Collider2D>();
+            if (col != null)
+            {
+                col.isTrigger = false; // Asegurar que el colisionador sea físico y sólido (no trigger) al iniciar el juego
+            }
             UnstuckPlayer();
             RunRuntimeDiagnostics();
+            SetupLanternLights();
+
+            // Cargar el creador de colisiones de forma automática si no existe en la escena
+            if (FindObjectOfType<CreadorColisionesRuntime>() == null)
+            {
+                GameObject colManager = new GameObject("ColisionesManager_Auto");
+                colManager.AddComponent<CreadorColisionesRuntime>();
+                Debug.Log("[Colisiones] CreadorColisionesRuntime cargado automáticamente en escena.");
+            }
         }
 
         private void RunRuntimeDiagnostics()
@@ -154,6 +179,23 @@ namespace CatacumbasWhitemore
             // 1. Capturar entrada de movimiento (WASD / Flechas)
             movementInput.x = Input.GetAxisRaw("Horizontal");
             movementInput.y = Input.GetAxisRaw("Vertical");
+
+            // Guardar última dirección de movimiento si hay entrada
+            if (movementInput.sqrMagnitude > 0.001f)
+            {
+                lastMoveDir = movementInput;
+            }
+
+            // Rotar de forma suave el cono de la linterna hacia la dirección de movimiento
+            if (lanternConeObj != null)
+            {
+                // En URP 2D, el centro del cono de la luz apunta por defecto hacia arriba (+Y).
+                // Restamos 90 grados para alinear la rotación matemática de movimiento con la linterna.
+                float targetAngle = (Mathf.Atan2(lastMoveDir.y, lastMoveDir.x) * Mathf.Rad2Deg) - 90f;
+                float currentAngle = lanternConeObj.transform.eulerAngles.z;
+                float smoothedAngle = Mathf.LerpAngle(currentAngle, targetAngle, 12f * Time.deltaTime);
+                lanternConeObj.transform.rotation = Quaternion.Euler(0f, 0f, smoothedAngle);
+            }
 
             // Normalizar el vector de entrada para evitar que el movimiento diagonal sea más rápido
             if (movementInput.sqrMagnitude > 1f)
@@ -412,6 +454,58 @@ namespace CatacumbasWhitemore
                     }
                 }
             }
+        }
+
+        private void SetupLanternLights()
+        {
+            // 1. Buscar y oscurecer la luz global en la escena
+            var allLights = FindObjectsOfType<UnityEngine.Rendering.Universal.Light2D>();
+            bool hasGlobal = false;
+            foreach (var l in allLights)
+            {
+                if (l != null && l.lightType == UnityEngine.Rendering.Universal.Light2D.LightType.Global)
+                {
+                    l.intensity = 0.12f; // Oscuridad atmosférica (12% de luz ambiental)
+                    l.color = new Color(0.2f, 0.25f, 0.35f); // Tono azulado frío de catacumba
+                    hasGlobal = true;
+                }
+            }
+
+            // Si no existiera una luz global por defecto, la creamos
+            if (!hasGlobal)
+            {
+                GameObject glObj = new GameObject("Global Light 2D");
+                var gl = glObj.AddComponent<UnityEngine.Rendering.Universal.Light2D>();
+                gl.lightType = UnityEngine.Rendering.Universal.Light2D.LightType.Global;
+                gl.intensity = 0.12f;
+                gl.color = new Color(0.2f, 0.25f, 0.35f);
+            }
+
+            // 2. Crear luz de Aura (360 grados) alrededor de Edmund
+            lanternAuraObj = new GameObject("PlayerLanternAura");
+            lanternAuraObj.transform.SetParent(transform);
+            lanternAuraObj.transform.localPosition = new Vector3(0f, 0f, 0f);
+
+            var aura = lanternAuraObj.AddComponent<UnityEngine.Rendering.Universal.Light2D>();
+            aura.lightType = UnityEngine.Rendering.Universal.Light2D.LightType.Point;
+            aura.color = new Color(1f, 0.92f, 0.8f); // Luz cálida y suave
+            aura.intensity = 0.45f;
+            aura.pointLightOuterRadius = 3.5f;
+            aura.pointLightInnerRadius = 0.5f;
+
+            // 3. Crear el Cono de la Linterna (Spotlight direccional)
+            lanternConeObj = new GameObject("PlayerLanternCone");
+            lanternConeObj.transform.SetParent(transform);
+            lanternConeObj.transform.localPosition = new Vector3(0f, 0f, 0f);
+
+            var cone = lanternConeObj.AddComponent<UnityEngine.Rendering.Universal.Light2D>();
+            cone.lightType = UnityEngine.Rendering.Universal.Light2D.LightType.Point;
+            cone.color = new Color(1f, 0.95f, 0.85f); // Luz cálida intensa de linterna
+            cone.intensity = 1.6f;
+            cone.pointLightOuterRadius = 8.5f;
+            cone.pointLightInnerRadius = 1.0f;
+            cone.pointLightOuterAngle = 85f; // Ángulo del cono de luz
+            cone.pointLightInnerAngle = 15f; // Suavizado de bordes
         }
     }
 }

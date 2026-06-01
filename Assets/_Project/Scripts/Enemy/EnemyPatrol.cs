@@ -59,10 +59,17 @@ namespace CatacumbasWhitemore
         {
             target = pointA;
             spriteRenderer = GetComponent<SpriteRenderer>();
+            if (spriteRenderer != null)
+            {
+                spriteRenderer.sortingOrder = 9; // Asegurar que el enemigo se dibuje por encima del escenario (muros/suelos) para evitar parpadeos
+            }
             anim = GetComponent<Animator>();
 
             // Aplicar ajustes según la dificultad configurada al iniciar el juego
             ApplyDifficultySettings();
+
+            // Configurar el aura de luz espectral roja del enemigo
+            SetupEnemyAuraLight();
 
             // Intentar encontrar al jugador EdmundGrey
             GameObject playerObj = GameObject.Find("EdmundGrey");
@@ -225,6 +232,23 @@ namespace CatacumbasWhitemore
 
             anim.Play(newState);
             currentAnimState = newState;
+        }
+
+        private GameObject enemyAuraObj;
+
+        private void SetupEnemyAuraLight()
+        {
+            // Crear una luz espectral y peligrosa alrededor del enemigo para verlo en la oscuridad
+            enemyAuraObj = new GameObject("EnemySpookyAura");
+            enemyAuraObj.transform.SetParent(transform);
+            enemyAuraObj.transform.localPosition = new Vector3(0f, 0.8f, 0f); // Centrado en el torso
+
+            var aura = enemyAuraObj.AddComponent<UnityEngine.Rendering.Universal.Light2D>();
+            aura.lightType = UnityEngine.Rendering.Universal.Light2D.LightType.Point;
+            aura.color = new Color(0.9f, 0.15f, 0.15f); // Rojo intenso espectral
+            aura.intensity = 1.4f;
+            aura.pointLightOuterRadius = 4.5f; // Radio para ser visible a distancia media
+            aura.pointLightInnerRadius = 0.5f;
         }
     }
 }
