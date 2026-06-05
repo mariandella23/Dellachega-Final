@@ -28,6 +28,12 @@ namespace CatacumbasWhitemore
         private GameObject lanternAuraObj;
         private GameObject lanternConeObj;
         private Vector2 lastMoveDir = Vector2.down; // Dirección inicial por defecto hacia abajo
+        private Vector3 positionBeforeHiding; // Almacenar la posición segura antes de entrar al escondite
+
+        // Variables de interacción de tesoros
+        private TreasureKey currentKeyInRange;
+        private TreasureChest currentChestInRange;
+        private bool isUIActive = false;
 
         private void Awake()
         {
@@ -83,6 +89,14 @@ namespace CatacumbasWhitemore
                 GameObject colManager = new GameObject("ColisionesManager_Auto");
                 colManager.AddComponent<CreadorColisionesRuntime>();
                 Debug.Log("[Colisiones] CreadorColisionesRuntime cargado automáticamente en escena.");
+            }
+
+            // Cargar el inicializador de tesoros automáticamente si no existe en la escena
+            if (FindObjectOfType<TreasureInitializer>() == null)
+            {
+                GameObject treasureInit = new GameObject("TreasureInitializer_Auto");
+                treasureInit.AddComponent<TreasureInitializer>();
+                Debug.Log("[Tesoros] TreasureInitializer cargado en escena.");
             }
         }
 
@@ -155,6 +169,42 @@ namespace CatacumbasWhitemore
 
         private void Update()
         {
+            if (isUIActive)
+            {
+                movementInput = Vector2.zero;
+                isSprinting = false;
+                UpdateAnimation();
+                return;
+            }
+
+            // Detectar interacción con llaves de tesoro (R)
+            if (Input.GetKeyDown(KeyCode.R) && currentKeyInRange != null)
+            {
+                currentKeyInRange.Collect();
+                currentKeyInRange = null;
+            }
+
+            // Detectar interacción con cofres (G)
+            if (Input.GetKeyDown(KeyCode.G) && currentChestInRange != null)
+            {
+                if (LevelManager.Instance != null)
+                {
+                    if (LevelManager.Instance.TreasureKeys > 0)
+                    {
+                        LevelManager.Instance.UseTreasureKey();
+                        currentChestInRange.Open();
+                        currentChestInRange = null;
+                    }
+                    else
+                    {
+                        if (GameUI.Instance != null)
+                        {
+                            GameUI.Instance.ShowFeedbackMessage("Necesitas una llave para abrir este cofre.");
+                        }
+                    }
+                }
+            }
+
             // Detectar interacción con escondites
             if (Input.GetKeyDown(KeyCode.E))
             {
@@ -222,7 +272,7 @@ namespace CatacumbasWhitemore
 
         private void FixedUpdate()
         {
-            if (isHiding)
+            if (isHiding || isUIActive)
             {
                 if (rb != null)
                 {
@@ -241,6 +291,9 @@ namespace CatacumbasWhitemore
             movementInput = Vector2.zero;
             isSprinting = false;
             
+            // Guardar la posición segura antes de esconderse para no quedar atascado dentro del objeto sólido al salir
+            positionBeforeHiding = transform.position;
+
             if (rb != null)
             {
                 #pragma warning disable 0618
@@ -250,15 +303,23 @@ namespace CatacumbasWhitemore
             }
             transform.position = currentHidingSpot.transform.position;
 
-            // Opacidad reducida
+            // Hacer que el personaje desaparezca físicamente de la escena
             if (spriteRenderer != null)
             {
-                Color c = spriteRenderer.color;
-                c.a = 0.25f;
-                spriteRenderer.color = c;
+                spriteRenderer.enabled = false;
             }
 
-            // Hacer el collider trigger para pasar a través
+            // Apagar las luces de la linterna y del aura mientras está escondido
+            if (lanternAuraObj != null)
+            {
+                lanternAuraObj.SetActive(false);
+            }
+            if (lanternConeObj != null)
+            {
+                lanternConeObj.SetActive(false);
+            }
+
+            // Hacer el collider trigger para pasar a través y evitar colisiones físicas
             Collider2D col = GetComponent<Collider2D>();
             if (col != null)
             {
@@ -275,12 +336,30 @@ namespace CatacumbasWhitemore
         {
             isHiding = false;
 
-            // Restaurar opacidad
+            // Regresar al jugador a la posición segura que tenía antes de esconderse (fuera del colisionador sólido)
+            if (rb != null)
+            {
+                #pragma warning disable 0618
+                rb.velocity = Vector2.zero;
+                #pragma warning restore 0618
+                rb.position = positionBeforeHiding;
+            }
+            transform.position = positionBeforeHiding;
+
+            // Hacer que el personaje aparezca de nuevo en la escena
             if (spriteRenderer != null)
             {
-                Color c = spriteRenderer.color;
-                c.a = 1.0f;
-                spriteRenderer.color = c;
+                spriteRenderer.enabled = true;
+            }
+
+            // Encender de nuevo la linterna y el aura del jugador
+            if (lanternAuraObj != null)
+            {
+                lanternAuraObj.SetActive(true);
+            }
+            if (lanternConeObj != null)
+            {
+                lanternConeObj.SetActive(true);
             }
 
             // Restaurar colisión física
@@ -453,6 +532,57 @@ namespace CatacumbasWhitemore
                         }
                     }
                 }
+            }
+        }
+
+        public void SetUIActive(bool active)
+        {
+            isUIActive = active;
+            if (active)
+            {
+                movementInput = Vector2.zero;
+                isSprinting = false;
+                if (rb != null)
+                {
+                    #pragma warning disable 0618
+                    rb.velocity = Vector2.zero;
+                    #pragma warning restore 0618
+                }
+                UpdateAnimation();
+            }
+        }
+
+        public void SetNearKey(TreasureKey key)
+        {
+            currentKeyInRange = key;
+            if (GameUI.Instance != null)
+            {
+                GameUI.Instance.ShowFeedbackMessage("Presiona R para recoger la llave.");
+            }
+        }
+
+        public void RemoveNearKey(TreasureKey key)
+        {
+            if (currentKeyInRange == key)
+            {
+                currentKeyInRange = null;
+            }
+        }
+
+        public void SetNearChest(TreasureChest chest)
+        {
+            currentChestInRange = chest;
+            if (GameUI.Instance != null)
+            {
+                GameUI.Instance.ShowFeedbackMessage("Presiona G para abrir el cofre.");
+            }
+        }
+
+        public void RemoveNearChest(TreasureChest chest)
+        {
+            if (currentChestInRange == chest)
+            {
+                currentChestInRange = null;
             }
         }
 

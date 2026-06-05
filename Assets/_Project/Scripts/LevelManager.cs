@@ -34,6 +34,13 @@ namespace CatacumbasWhitemore
         private bool hasPrisonerKey = false;
         private bool hasGuardianKey = false;
 
+        // Llaves y Evidencias de Tesoro
+        private int treasureKeys = 0;
+        private int evidenceCount = 0;
+
+        public int TreasureKeys => treasureKeys;
+        public int EvidenceCount => evidenceCount;
+
         private void Awake()
         {
             if (Instance == null)
@@ -42,12 +49,15 @@ namespace CatacumbasWhitemore
             }
             else
             {
+                enabled = false;
                 Destroy(gameObject);
             }
         }
 
         private void Start()
         {
+            if (!enabled) return;
+
             // Auto-buscar referencias si no están asignadas en el Inspector
             if (player == null)
             {
@@ -77,6 +87,41 @@ namespace CatacumbasWhitemore
             {
                 GameUI.Instance.UpdateLivesUI(currentLives);
                 GameUI.Instance.ShowGameOverPanel(false);
+                GameUI.Instance.UpdateTreasureKeysUI(treasureKeys);
+                GameUI.Instance.UpdateEvidenceUI(evidenceCount);
+            }
+        }
+
+        public void AddTreasureKey()
+        {
+            treasureKeys++;
+            if (GameUI.Instance != null)
+            {
+                GameUI.Instance.UpdateTreasureKeysUI(treasureKeys);
+                GameUI.Instance.ShowFeedbackMessage("Has obtenido una llave de tesoro.");
+            }
+        }
+
+        public bool UseTreasureKey()
+        {
+            if (treasureKeys > 0)
+            {
+                treasureKeys--;
+                if (GameUI.Instance != null)
+                {
+                    GameUI.Instance.UpdateTreasureKeysUI(treasureKeys);
+                }
+                return true;
+            }
+            return false;
+        }
+
+        public void AddEvidence()
+        {
+            evidenceCount++;
+            if (GameUI.Instance != null)
+            {
+                GameUI.Instance.UpdateEvidenceUI(evidenceCount);
             }
         }
 
@@ -152,9 +197,17 @@ namespace CatacumbasWhitemore
             }
 
             // Resetear enemigo
-            if (enemy != null && enemySpawnPoint != null)
+            if (enemy != null)
             {
-                enemy.transform.position = enemySpawnPoint.position;
+                var patrol = enemy.GetComponent<EnemyPatrol>();
+                if (patrol != null)
+                {
+                    patrol.ResetToInitialPosition();
+                }
+                else if (enemySpawnPoint != null)
+                {
+                    enemy.transform.position = enemySpawnPoint.position;
+                }
                 
                 Rigidbody2D rbEnemy = enemy.GetComponent<Rigidbody2D>();
                 if (rbEnemy != null)
