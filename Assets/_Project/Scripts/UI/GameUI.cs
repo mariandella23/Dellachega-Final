@@ -23,6 +23,13 @@ namespace CatacumbasWhitemore
         [Tooltip("Texto para mostrar mensajes de advertencia o estado en pantalla.")]
         [SerializeField] private Text feedbackText;
 
+        [Header("Indicador de Input")]
+        [Tooltip("Imagen para mostrar los inputs a usar para interactuar con el escenario")]
+        [SerializeField] private Image InputIndicator;
+
+        [Tooltip("Desplazamiento del indicador respecto a la posición del jugador.")]
+        [SerializeField] private Vector3 indicatorOffset = new Vector3(0f, -0.5f, 0f);
+
         [Header("Referencias de Tesoros")]
         [SerializeField] private Text keysText;
         [SerializeField] private Text evidenceText;
@@ -64,7 +71,30 @@ namespace CatacumbasWhitemore
                 feedbackText.text = "";
             }
 
+            if (InputIndicator != null)
+            {
+                InputIndicator.gameObject.SetActive(false);
+            }
+
             InitializeTreasureUI();
+        }
+
+        public void ShowInputIndicator(bool show)
+        {
+            if (InputIndicator != null)
+            {
+                InputIndicator.gameObject.SetActive(show);
+            }
+        }
+
+        public void UpdateIndicatorPosition(Vector3 playerWorldPosition)
+        {
+            if (InputIndicator != null && Camera.main != null)
+            {
+                // Convertimos la posición del mundo (+ el offset hacia abajo) a posición de pantalla
+                Vector3 screenPos = Camera.main.WorldToScreenPoint(playerWorldPosition + indicatorOffset);
+                InputIndicator.transform.position = screenPos;
+            }
         }
 
         private void InitializeTreasureUI()
@@ -404,6 +434,7 @@ namespace CatacumbasWhitemore
             }
         }
 
+
         public void ShowFeedbackMessage(string message, float duration = 3f)
         {
             if (feedbackText == null) return;
@@ -415,6 +446,7 @@ namespace CatacumbasWhitemore
 
             messageCoroutine = StartCoroutine(DisplayMessageCoroutine(message, duration));
         }
+
 
         private IEnumerator DisplayMessageCoroutine(string message, float duration)
         {

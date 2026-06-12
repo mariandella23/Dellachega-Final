@@ -226,6 +226,11 @@ namespace CatacumbasWhitemore
                 return;
             }
 
+            if (currentHidingSpot != null && GameUI.Instance != null)
+            {
+                GameUI.Instance.UpdateIndicatorPosition(transform.position);
+            }
+
             // 1. Capturar entrada de movimiento (WASD / Flechas)
             movementInput.x = Input.GetAxisRaw("Horizontal");
             movementInput.y = Input.GetAxisRaw("Vertical");
@@ -291,6 +296,11 @@ namespace CatacumbasWhitemore
             movementInput = Vector2.zero;
             isSprinting = false;
             
+            if (GameUI.Instance != null)
+            {
+                GameUI.Instance.ShowInputIndicator(false);
+            }
+
             // Guardar la posición segura antes de esconderse para no quedar atascado dentro del objeto sólido al salir
             positionBeforeHiding = transform.position;
 
@@ -351,6 +361,7 @@ namespace CatacumbasWhitemore
             {
                 spriteRenderer.enabled = true;
             }
+            
 
             // Encender de nuevo la linterna y el aura del jugador
             if (lanternAuraObj != null)
@@ -450,7 +461,7 @@ namespace CatacumbasWhitemore
                 currentHidingSpot = spot;
                 if (GameUI.Instance != null)
                 {
-                    GameUI.Instance.ShowFeedbackMessage($"Presiona E para esconderte en {spot.spotName}.");
+                    GameUI.Instance.ShowInputIndicator(true);
                 }
             }
         }
@@ -461,6 +472,10 @@ namespace CatacumbasWhitemore
             if (spot != null && currentHidingSpot == spot)
             {
                 currentHidingSpot = null;
+                if (GameUI.Instance != null)
+                {
+                    GameUI.Instance.ShowInputIndicator(false);
+                }
             }
         }
 
