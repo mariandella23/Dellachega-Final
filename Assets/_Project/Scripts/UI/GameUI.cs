@@ -23,12 +23,15 @@ namespace CatacumbasWhitemore
         [Tooltip("Texto para mostrar mensajes de advertencia o estado en pantalla.")]
         [SerializeField] private Text feedbackText;
 
-        [Header("Indicador de Input")]
-        [Tooltip("Imagen para mostrar los inputs a usar para interactuar con el escenario")]
         [SerializeField] private Image InputIndicator;
-
+        [SerializeField] private Image InputIndicator1;
+        [SerializeField] private Image InputIndicator2;
+        [SerializeField] private Image InputIndicator3;
         [Tooltip("Desplazamiento del indicador respecto a la posición del jugador.")]
         [SerializeField] private Vector3 indicatorOffset = new Vector3(0f, -0.5f, 0f);
+
+        public enum InteractType { Ninguno, Escondite, Llave, Cofre, FaltaLlave }
+        private Image currentIndicatorImage;
 
         [Header("Referencias de Tesoros")]
         [SerializeField] private Text keysText;
@@ -71,29 +74,49 @@ namespace CatacumbasWhitemore
                 feedbackText.text = "";
             }
 
-            if (InputIndicator != null)
-            {
-                InputIndicator.gameObject.SetActive(false);
-            }
+            if (InputIndicator != null) InputIndicator.gameObject.SetActive(false);
+            if (InputIndicator1 != null) InputIndicator1.gameObject.SetActive(false);
+            if (InputIndicator2 != null) InputIndicator2.gameObject.SetActive(false);
+            if (InputIndicator3 != null) InputIndicator3.gameObject.SetActive(false);
 
             InitializeTreasureUI();
         }
 
-        public void ShowInputIndicator(bool show)
+        // NUEVO MÉTODO: Enciende la imagen correspondiente y apaga las demás
+        public void ShowIndicator(InteractType type, bool show)
         {
-            if (InputIndicator != null)
+            // Apagamos todos por seguridad
+            if (InputIndicator != null) InputIndicator.gameObject.SetActive(false);
+            if (InputIndicator1 != null) InputIndicator1.gameObject.SetActive(false);
+            if (InputIndicator2 != null) InputIndicator2.gameObject.SetActive(false);
+            if (InputIndicator3 != null) InputIndicator3.gameObject.SetActive(false);
+
+            currentIndicatorImage = null;
+
+            if (show)
             {
-                InputIndicator.gameObject.SetActive(show);
+                switch (type)
+                {
+                    case InteractType.Escondite: currentIndicatorImage = InputIndicator; break;
+                    case InteractType.Llave: currentIndicatorImage = InputIndicator1; break;
+                    case InteractType.Cofre: currentIndicatorImage = InputIndicator2; break;
+                    case InteractType.FaltaLlave: currentIndicatorImage = InputIndicator3; break;
+                }
+
+                if (currentIndicatorImage != null)
+                {
+                    currentIndicatorImage.gameObject.SetActive(true);
+                }
             }
         }
 
+        // MODIFICADO: Ahora mueve únicamente la imagen que esté activa en ese momento
         public void UpdateIndicatorPosition(Vector3 playerWorldPosition)
         {
-            if (InputIndicator != null && Camera.main != null)
+            if (currentIndicatorImage != null && Camera.main != null)
             {
-                // Convertimos la posición del mundo (+ el offset hacia abajo) a posición de pantalla
                 Vector3 screenPos = Camera.main.WorldToScreenPoint(playerWorldPosition + indicatorOffset);
-                InputIndicator.transform.position = screenPos;
+                currentIndicatorImage.transform.position = screenPos;
             }
         }
 

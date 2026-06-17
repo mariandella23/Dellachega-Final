@@ -171,10 +171,7 @@ namespace CatacumbasWhitemore
         {
             if (isUIActive)
             {
-                movementInput = Vector2.zero;
-                isSprinting = false;
-                UpdateAnimation();
-                return;
+                // ... [código de UI activo] ...
             }
 
             // Detectar interacción con llaves de tesoro (R)
@@ -182,6 +179,9 @@ namespace CatacumbasWhitemore
             {
                 currentKeyInRange.Collect();
                 currentKeyInRange = null;
+                
+                // NUEVO: Ocultar indicador al recoger la llave
+                if (GameUI.Instance != null) GameUI.Instance.ShowIndicator(GameUI.InteractType.Ninguno, false);
             }
 
             // Detectar interacción con cofres (G)
@@ -194,12 +194,17 @@ namespace CatacumbasWhitemore
                         LevelManager.Instance.UseTreasureKey();
                         currentChestInRange.Open();
                         currentChestInRange = null;
+                        
+                        // NUEVO: Ocultar indicador al abrir con éxito el cofre
+                        if (GameUI.Instance != null) GameUI.Instance.ShowIndicator(GameUI.InteractType.Ninguno, false);
                     }
                     else
                     {
+                        // NUEVO: Mostrar el indicador de que falta llave (InputIndicator3)
                         if (GameUI.Instance != null)
                         {
-                            GameUI.Instance.ShowFeedbackMessage("Necesitas una llave para abrir este cofre.");
+                            GameUI.Instance.ShowIndicator(GameUI.InteractType.FaltaLlave, true);
+                            
                         }
                     }
                 }
@@ -226,7 +231,8 @@ namespace CatacumbasWhitemore
                 return;
             }
 
-            if (currentHidingSpot != null && GameUI.Instance != null)
+            bool isNearAnythingInteractive = (currentHidingSpot != null) || (currentKeyInRange != null) || (currentChestInRange != null);
+            if (isNearAnythingInteractive && GameUI.Instance != null)
             {
                 GameUI.Instance.UpdateIndicatorPosition(transform.position);
             }
@@ -296,9 +302,9 @@ namespace CatacumbasWhitemore
             movementInput = Vector2.zero;
             isSprinting = false;
             
-            if (GameUI.Instance != null)
+           if (GameUI.Instance != null)
             {
-                GameUI.Instance.ShowInputIndicator(false);
+                GameUI.Instance.ShowIndicator(GameUI.InteractType.Ninguno, false);
             }
 
             // Guardar la posición segura antes de esconderse para no quedar atascado dentro del objeto sólido al salir
@@ -382,7 +388,7 @@ namespace CatacumbasWhitemore
 
             if (GameUI.Instance != null)
             {
-                GameUI.Instance.ShowFeedbackMessage("Saliste del escondite.");
+                GameUI.Instance.ShowIndicator(GameUI.InteractType.Escondite, true);
             }
         }
 
@@ -461,7 +467,7 @@ namespace CatacumbasWhitemore
                 currentHidingSpot = spot;
                 if (GameUI.Instance != null)
                 {
-                    GameUI.Instance.ShowInputIndicator(true);
+                    GameUI.Instance.ShowIndicator(GameUI.InteractType.Escondite, true);
                 }
             }
         }
@@ -472,9 +478,10 @@ namespace CatacumbasWhitemore
             if (spot != null && currentHidingSpot == spot)
             {
                 currentHidingSpot = null;
+                
                 if (GameUI.Instance != null)
                 {
-                    GameUI.Instance.ShowInputIndicator(false);
+                    GameUI.Instance.ShowIndicator(GameUI.InteractType.Ninguno, false);
                 }
             }
         }
@@ -572,7 +579,11 @@ namespace CatacumbasWhitemore
             currentKeyInRange = key;
             if (GameUI.Instance != null)
             {
-                GameUI.Instance.ShowFeedbackMessage("Presiona R para recoger la llave.");
+                GameUI.Instance.ShowFeedbackMessage("");
+            }
+            if (GameUI.Instance != null)
+            {
+                GameUI.Instance.ShowIndicator(GameUI.InteractType.Llave, true);
             }
         }
 
@@ -581,7 +592,9 @@ namespace CatacumbasWhitemore
             if (currentKeyInRange == key)
             {
                 currentKeyInRange = null;
+                if (GameUI.Instance != null) GameUI.Instance.ShowIndicator(GameUI.InteractType.Ninguno, false);
             }
+            
         }
 
         public void SetNearChest(TreasureChest chest)
@@ -589,7 +602,11 @@ namespace CatacumbasWhitemore
             currentChestInRange = chest;
             if (GameUI.Instance != null)
             {
-                GameUI.Instance.ShowFeedbackMessage("Presiona G para abrir el cofre.");
+                GameUI.Instance.ShowFeedbackMessage("");
+            }
+            if (GameUI.Instance != null)
+            {
+                GameUI.Instance.ShowIndicator(GameUI.InteractType.Cofre, true);
             }
         }
 
@@ -598,6 +615,7 @@ namespace CatacumbasWhitemore
             if (currentChestInRange == chest)
             {
                 currentChestInRange = null;
+                if (GameUI.Instance != null) GameUI.Instance.ShowIndicator(GameUI.InteractType.Ninguno, false);
             }
         }
 
