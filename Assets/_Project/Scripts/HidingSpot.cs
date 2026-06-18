@@ -77,5 +77,30 @@ namespace CatacumbasWhitemore
                 }
             }
         }
+
+        private void Start()
+        {
+            SetupGoldenHighlight();
+        }
+
+        private void SetupGoldenHighlight()
+        {
+            var sr = GetComponent<SpriteRenderer>();
+            if (sr != null)
+            {
+                sr.color = new Color(1.0f, 0.9f, 0.6f);
+            }
+
+            GameObject highlightLightObj = new GameObject("HidingSpotHighlightLight");
+            highlightLightObj.transform.SetParent(transform, false);
+            highlightLightObj.transform.localPosition = Vector3.zero;
+
+            var light = highlightLightObj.AddComponent<UnityEngine.Rendering.Universal.Light2D>();
+            light.lightType = UnityEngine.Rendering.Universal.Light2D.LightType.Point;
+            light.color = new Color(1.0f, 0.82f, 0.35f);
+            light.intensity = 1.0f;
+            light.pointLightOuterRadius = 2.2f;
+            light.pointLightInnerRadius = 0.2f;
+        }
     }
 }

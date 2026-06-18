@@ -36,9 +36,11 @@ namespace CatacumbasWhitemore
 
         // Llaves y Evidencias de Tesoro
         private int treasureKeys = 0;
+        private int totalKeysCollected = 0;
         private int evidenceCount = 0;
 
         public int TreasureKeys => treasureKeys;
+        public int TotalKeysCollected => totalKeysCollected;
         public int EvidenceCount => evidenceCount;
 
         private void Awake()
@@ -75,12 +77,39 @@ namespace CatacumbasWhitemore
             }
             if (enemySpawnPoint == null)
             {
-                GameObject eSpawn = GameObject.Find("EnemySpawnPoint");
-                if (eSpawn != null) enemySpawnPoint = eSpawn.transform;
+                GameObject foundEnemySpawn = GameObject.Find("EnemySpawnPoint");
+                if (foundEnemySpawn != null) enemySpawnPoint = foundEnemySpawn.transform;
             }
 
             currentLives = maxLives;
             Time.timeScale = 1f; // Asegurar que el tiempo corra normalmente al inicio
+
+            // Configurar dinámicamente la Puerta de Salida (ExitGate) en la posición de la puerta abierta donde sale el enemigo
+            Vector3 targetExitPosition = (enemy != null) ? enemy.transform.position : (enemySpawnPoint != null ? enemySpawnPoint.position : new Vector3(-3.15f, 3.65f, 0f));
+            
+            GameObject existingExit = GameObject.FindWithTag("ExitGate");
+            if (existingExit == null)
+            {
+                existingExit = GameObject.Find("ExitGate");
+            }
+
+            if (existingExit != null)
+            {
+                existingExit.transform.position = targetExitPosition;
+                BoxCollider2D col = existingExit.GetComponent<BoxCollider2D>();
+                if (col == null) col = existingExit.AddComponent<BoxCollider2D>();
+                col.isTrigger = true;
+                col.size = new Vector2(2.0f, 2.0f);
+            }
+            else
+            {
+                GameObject newExit = new GameObject("ExitGate");
+                newExit.tag = "ExitGate";
+                newExit.transform.position = targetExitPosition;
+                BoxCollider2D col = newExit.AddComponent<BoxCollider2D>();
+                col.isTrigger = true;
+                col.size = new Vector2(2.0f, 2.0f);
+            }
 
             // Inicializar UI al iniciar
             if (GameUI.Instance != null)
@@ -90,16 +119,20 @@ namespace CatacumbasWhitemore
                 GameUI.Instance.UpdateTreasureKeysUI(treasureKeys);
                 GameUI.Instance.UpdateEvidenceUI(evidenceCount);
             }
+
+            ActualizarDificultadYLuces();
         }
 
         public void AddTreasureKey()
         {
             treasureKeys++;
+            totalKeysCollected++;
             if (GameUI.Instance != null)
             {
                 GameUI.Instance.UpdateTreasureKeysUI(treasureKeys);
                 GameUI.Instance.ShowFeedbackMessage("Has obtenido una llave de tesoro.");
             }
+            ActualizarDificultadYLuces();
         }
 
         public bool UseTreasureKey()
@@ -127,6 +160,7 @@ namespace CatacumbasWhitemore
 
         public void CollectKey(KeyType keyType)
         {
+            totalKeysCollected++;
             if (keyType == KeyType.PrisonerKey)
             {
                 hasPrisonerKey = true;
@@ -145,6 +179,7 @@ namespace CatacumbasWhitemore
                     GameUI.Instance.ShowFeedbackMessage("Has obtenido la Llave del Guardián.");
                 }
             }
+            ActualizarDificultadYLuces();
         }
 
         public void PlayerHit()
@@ -232,25 +267,19 @@ namespace CatacumbasWhitemore
 
         public void TryExit()
         {
-            if (hasPrisonerKey && hasGuardianKey)
+            if (evidenceCount >= 3)
             {
                 WinGame();
             }
             else
             {
-                string missingKeysMsg = "La reja está bloqueada. ";
-                if (!hasPrisonerKey && !hasGuardianKey)
-                    missingKeysMsg += "Necesitas ambas llaves para escapar.";
-                else if (!hasPrisonerKey)
-                    missingKeysMsg += "Te falta la Llave del Prisionero.";
-                else
-                    missingKeysMsg += "Te falta la Llave del Guardián.";
+                string msg = $"La puerta de salida está bloqueada. Necesitas recuperar las 3 evidencias de los cofres para escapar (Llevas {evidenceCount}/3).";
 
                 if (GameUI.Instance != null)
                 {
-                    GameUI.Instance.ShowFeedbackMessage(missingKeysMsg, 4f);
+                    GameUI.Instance.ShowFeedbackMessage(msg, 4f);
                 }
-                Debug.Log("Intento de escape fallido: faltan llaves.");
+                Debug.Log("Intento de escape fallido: faltan evidencias.");
             }
         }
 
@@ -279,6 +308,102 @@ namespace CatacumbasWhitemore
         {
             Time.timeScale = 1f; // Reanudar el flujo del tiempo
             SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+        }
+
+        public void ActualizarDificultadYLuces()
+        {
+            var globalLight = GameObject.Find("Global Light 2D")?.GetComponent<UnityEngine.Rendering.Universal.Light2D>();
+            if (globalLight == null)
+            {
+                var allLights = FindObjectsOfType<UnityEngine.Rendering.Universal.Light2D>();
+                foreach (var l in allLights)
+                {
+                    if (l != null && l.lightType == UnityEngine.Rendering.Universal.Light2D.LightType.Global)
+                    {
+                        globalLight = l;
+                        break;
+                    }
+                }
+            }
+
+            if (globalLight == null) return;
+
+            if (flickerCoroutine != null)
+            {
+                StopCoroutine(flickerCoroutine);
+                flickerCoroutine = null;
+            }
+
+            switch (totalKeysCollected)
+            {
+                case 0:
+                    globalLight.intensity = 0.7f;
+                    globalLight.color = Color.white;
+                    if (enemy != null)
+                    {
+                        var patrol = enemy.GetComponent<EnemyPatrol>();
+                        if (patrol != null)
+                        {
+                            patrol.SetEnemyActiveState(false);
+                        }
+                    }
+                    break;
+                case 1:
+                    globalLight.intensity = 0.4f;
+                    globalLight.color = new Color(0.3f, 0.35f, 0.45f);
+                    if (enemy != null)
+                    {
+                        var patrol = enemy.GetComponent<EnemyPatrol>();
+                        if (patrol != null)
+                        {
+                            patrol.SetEnemyActiveState(true);
+                        }
+                    }
+                    break;
+                case 2:
+                    globalLight.intensity = 0.15f;
+                    globalLight.color = new Color(0.15f, 0.2f, 0.3f);
+                    if (enemy != null)
+                    {
+                        var patrol = enemy.GetComponent<EnemyPatrol>();
+                        if (patrol != null)
+                        {
+                            patrol.SetEnemyActiveState(true);
+                            patrol.ApplyDifficultySettings();
+                        }
+                    }
+                    break;
+                case 3:
+                default:
+                    globalLight.intensity = 0.01f;
+                    globalLight.color = new Color(0.05f, 0.05f, 0.1f);
+                    if (enemy != null)
+                    {
+                        var patrol = enemy.GetComponent<EnemyPatrol>();
+                        if (patrol != null)
+                        {
+                            patrol.SetEnemyActiveState(true);
+                            patrol.ApplyDifficultySettings();
+                        }
+                    }
+                    flickerCoroutine = StartCoroutine(FlickerLightCoroutine(globalLight));
+                    break;
+            }
+        }
+
+        private Coroutine flickerCoroutine;
+        private System.Collections.IEnumerator FlickerLightCoroutine(UnityEngine.Rendering.Universal.Light2D light)
+        {
+            while (true)
+            {
+                float waitTime = Random.Range(0.2f, 2.5f);
+                yield return new WaitForSeconds(waitTime);
+
+                light.intensity = 0f;
+                yield return new WaitForSeconds(Random.Range(0.05f, 0.15f));
+
+                light.intensity = 0.01f;
+            }
         }
     }
 }

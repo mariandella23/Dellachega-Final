@@ -27,6 +27,10 @@ namespace CatacumbasWhitemore
         [SerializeField] private Image InputIndicator1;
         [SerializeField] private Image InputIndicator2;
         [SerializeField] private Image InputIndicator3;
+
+        [Header("Referencias de UI con Imágenes")]
+        [SerializeField] private Image[] keyImages;
+        [SerializeField] private Image[] evidenceImages;
         [Tooltip("Desplazamiento del indicador respecto a la posición del jugador.")]
         [SerializeField] private Vector3 indicatorOffset = new Vector3(0f, -0.5f, 0f);
 
@@ -72,6 +76,12 @@ namespace CatacumbasWhitemore
             if (feedbackText != null)
             {
                 feedbackText.text = "";
+            }
+
+            // Forzar a que todos los indicadores de interacción usen la tecla E (excepto InputIndicator1 que usa R)
+            if (InputIndicator != null)
+            {
+                if (InputIndicator2 != null) InputIndicator2.sprite = InputIndicator.sprite;
             }
 
             if (InputIndicator != null) InputIndicator.gameObject.SetActive(false);
@@ -137,7 +147,24 @@ namespace CatacumbasWhitemore
 
             int uiLayer = canvas.gameObject.layer;
 
-            // 1. Intentar buscar o crear un contenedor para los textos de estado
+            // 0. Posicionar el LivesContainer en la esquina superior izquierda si existe
+            Transform livesContainer = canvas.transform.Find("LivesContainer");
+            if (livesContainer != null)
+            {
+                RectTransform rect = livesContainer.GetComponent<RectTransform>();
+                if (rect != null)
+                {
+                    rect.anchorMin = new Vector2(0f, 1f); // Top-left
+                    rect.anchorMax = new Vector2(0f, 1f);
+                    rect.pivot = new Vector2(0f, 1f);
+                    rect.anchoredPosition = new Vector2(20f, -20f);
+                    rect.sizeDelta = new Vector2(200f, 80f);
+                    rect.localScale = Vector3.one; // Forzar escala a 1.0 para achicar las linternas gigantes
+                    Debug.Log("[GameUI] LivesContainer posicionado en la esquina superior izquierda y escala reseteada a 1.0.");
+                }
+            }
+
+            // 1. Intentar buscar o crear un contenedor para los textos/imágenes de estado (Top-Right)
             Transform statusContainer = canvas.transform.Find("StatusContainer");
             if (statusContainer == null)
             {
@@ -152,72 +179,98 @@ namespace CatacumbasWhitemore
                 rect.anchorMax = new Vector2(1f, 1f);
                 rect.pivot = new Vector2(1f, 1f);
                 rect.anchoredPosition = new Vector2(-20f, -20f);
-                rect.sizeDelta = new Vector2(250f, 100f);
-
-                // Agregar un panel de fondo elegante semi-transparente para que la UI se vea bien en cualquier fondo
-                Image bgImg = containerObj.AddComponent<Image>();
-                bgImg.color = new Color(0f, 0f, 0f, 0.6f);
+                rect.sizeDelta = new Vector2(120f, 75f);
+                
+                // NO agregamos el Image component para que sea transparente sin rectángulo de fondo
             }
-
-            // 2. Crear keysText si no está asignado
-            if (keysText == null)
+            else
             {
-                Transform existing = statusContainer.Find("KeysText");
-                if (existing != null)
+                // Si existe el Image component (rectángulo de fondo), lo removemos para que sea completamente transparente
+                Image existingBg = statusContainer.GetComponent<Image>();
+                if (existingBg != null)
                 {
-                    keysText = existing.GetComponent<Text>();
+                    Destroy(existingBg);
                 }
-                else
-                {
-                    GameObject kObj = new GameObject("KeysText");
-                    kObj.layer = uiLayer;
-                    
-                    RectTransform r = kObj.AddComponent<RectTransform>();
-                    r.SetParent(statusContainer, false);
 
-                    keysText = kObj.AddComponent<Text>();
-                    keysText.font = FindDefaultFont();
-                    keysText.fontSize = 20;
-                    keysText.color = Color.yellow;
-                    keysText.alignment = TextAnchor.MiddleRight;
-                    keysText.text = "Llaves: 0";
-                    
-                    r.anchorMin = new Vector2(0f, 1f);
-                    r.anchorMax = new Vector2(1f, 1f);
-                    r.pivot = new Vector2(0.5f, 1f);
-                    r.anchoredPosition = new Vector2(-15f, -15f);
-                    r.sizeDelta = new Vector2(-30f, 30f);
+                RectTransform rect = statusContainer.GetComponent<RectTransform>();
+                if (rect != null)
+                {
+                    rect.anchorMin = new Vector2(1f, 1f);
+                    rect.anchorMax = new Vector2(1f, 1f);
+                    rect.pivot = new Vector2(1f, 1f);
+                    rect.anchoredPosition = new Vector2(-20f, -20f);
+                    rect.sizeDelta = new Vector2(120f, 75f);
                 }
             }
 
-            // 3. Crear evidenceText si no está asignado
-            if (evidenceText == null)
+            // Eliminar etiquetas de texto previas ("Llaves" y "Cofres") si existen para limpiar la UI
+            Transform keysLabel = statusContainer.Find("KeysLabel");
+            if (keysLabel != null) Destroy(keysLabel.gameObject);
+            
+            Transform evidenceLabel = statusContainer.Find("EvidenceLabel");
+            if (evidenceLabel != null) Destroy(evidenceLabel.gameObject);
+
+            // 2. Crear las imágenes de llaves
+            if (keyImages == null || keyImages.Length == 0)
             {
-                Transform existing = statusContainer.Find("EvidenceText");
-                if (existing != null)
+                keyImages = new Image[3];
+
+                Sprite keySprite = Resources.Load<Sprite>("llave de tesoro");
+                if (keySprite == null)
                 {
-                    evidenceText = existing.GetComponent<Text>();
+                    Texture2D tex = Resources.Load<Texture2D>("llave de tesoro");
+                    if (tex != null) keySprite = Sprite.Create(tex, new Rect(0,0,tex.width,tex.height), new Vector2(0.5f, 0.5f));
                 }
-                else
+
+                for (int i = 0; i < 3; i++)
                 {
-                    GameObject eObj = new GameObject("EvidenceText");
-                    eObj.layer = uiLayer;
-
-                    RectTransform r = eObj.AddComponent<RectTransform>();
+                    GameObject keyImgObj = new GameObject($"KeyImage_{i}");
+                    keyImgObj.layer = uiLayer;
+                    RectTransform r = keyImgObj.AddComponent<RectTransform>();
                     r.SetParent(statusContainer, false);
-
-                    evidenceText = eObj.AddComponent<Text>();
-                    evidenceText.font = FindDefaultFont();
-                    evidenceText.fontSize = 20;
-                    evidenceText.color = Color.cyan;
-                    evidenceText.alignment = TextAnchor.MiddleRight;
-                    evidenceText.text = "Evidencia: 0/3";
-
                     r.anchorMin = new Vector2(0f, 1f);
-                    r.anchorMax = new Vector2(1f, 1f);
-                    r.pivot = new Vector2(0.5f, 1f);
-                    r.anchoredPosition = new Vector2(-15f, -50f);
-                    r.sizeDelta = new Vector2(-30f, 30f);
+                    r.anchorMax = new Vector2(0f, 1f);
+                    r.pivot = new Vector2(0.5f, 0.5f);
+                    r.anchoredPosition = new Vector2(25f + i * 35f, -20f);
+                    r.sizeDelta = new Vector2(25f, 25f);
+
+                    Image img = keyImgObj.AddComponent<Image>();
+                    img.sprite = keySprite;
+                    img.preserveAspect = true;
+                    img.color = new Color(1f, 1f, 1f, 0.2f); // Empezar transparente/apagado
+                    keyImages[i] = img;
+                }
+            }
+
+            // 3. Crear las imágenes de evidencias (cofres)
+            if (evidenceImages == null || evidenceImages.Length == 0)
+            {
+                evidenceImages = new Image[3];
+
+                Sprite chestSprite = Resources.Load<Sprite>("cofre");
+                if (chestSprite == null)
+                {
+                    Texture2D tex = Resources.Load<Texture2D>("cofre");
+                    if (tex != null) chestSprite = Sprite.Create(tex, new Rect(0,0,tex.width,tex.height), new Vector2(0.5f, 0.5f));
+                }
+
+                for (int i = 0; i < 3; i++)
+                {
+                    GameObject chestImgObj = new GameObject($"ChestImage_{i}");
+                    chestImgObj.layer = uiLayer;
+                    RectTransform r = chestImgObj.AddComponent<RectTransform>();
+                    r.SetParent(statusContainer, false);
+                    r.anchorMin = new Vector2(0f, 1f);
+                    r.anchorMax = new Vector2(0f, 1f);
+                    r.pivot = new Vector2(0.5f, 0.5f);
+                    r.anchoredPosition = new Vector2(25f + i * 35f, -55f);
+                    r.sizeDelta = new Vector2(25f, 25f);
+
+                    Image img = chestImgObj.AddComponent<Image>();
+                    img.sprite = chestSprite;
+                    img.preserveAspect = true;
+                    img.color = new Color(1f, 1f, 1f, 0.2f); // Empezar transparente/apagado
+                    evidenceImages[i] = img;
                 }
             }
 
@@ -418,6 +471,22 @@ namespace CatacumbasWhitemore
             {
                 keysText.text = "Llaves: " + keys;
             }
+
+            if (keyImages != null)
+            {
+                for (int i = 0; i < keyImages.Length; i++)
+                {
+                    if (keyImages[i] == null) continue;
+                    if (i < keys)
+                    {
+                        keyImages[i].color = Color.white; // Opaco / colorido
+                    }
+                    else
+                    {
+                        keyImages[i].color = new Color(1f, 1f, 1f, 0.2f); // Semi-transparente
+                    }
+                }
+            }
         }
 
         public void UpdateEvidenceUI(int count)
@@ -425,6 +494,22 @@ namespace CatacumbasWhitemore
             if (evidenceText != null)
             {
                 evidenceText.text = "Evidencia: " + count + "/3";
+            }
+
+            if (evidenceImages != null)
+            {
+                for (int i = 0; i < evidenceImages.Length; i++)
+                {
+                    if (evidenceImages[i] == null) continue;
+                    if (i < count)
+                    {
+                        evidenceImages[i].color = Color.white; // Opaco / colorido
+                    }
+                    else
+                    {
+                        evidenceImages[i].color = new Color(1f, 1f, 1f, 0.2f); // Semi-transparente
+                    }
+                }
             }
         }
 

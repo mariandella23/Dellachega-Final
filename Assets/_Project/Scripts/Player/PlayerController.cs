@@ -12,6 +12,18 @@ namespace CatacumbasWhitemore
         [Tooltip("Multiplicador aplicado a la velocidad base cuando se corre.")]
         [SerializeField] private float sprintMultiplier = 1.6f;
 
+        [Header("Ajustes de Linterna (Luz)")]
+        [Tooltip("Radio exterior del aura de luz alrededor del jugador (vida).")]
+        [SerializeField] private float lanternAuraRadius = 2.0f;
+        [Tooltip("Intensidad del aura de luz.")]
+        [SerializeField] private float lanternAuraIntensity = 0.45f;
+        [Tooltip("Radio exterior del cono de luz de la linterna.")]
+        [SerializeField] private float lanternConeRadius = 5.0f;
+        [Tooltip("Intensidad del cono de luz.")]
+        [SerializeField] private float lanternConeIntensity = 1.6f;
+        [Tooltip("Ángulo de apertura del cono de luz de la linterna.")]
+        [SerializeField] private float lanternConeAngle = 85f;
+
         private Rigidbody2D rb;
         private Animator anim;
         private SpriteRenderer spriteRenderer;
@@ -32,8 +44,10 @@ namespace CatacumbasWhitemore
 
         // Variables de interacción de tesoros
         private TreasureKey currentKeyInRange;
+        private KeyItem currentKeyItemInRange;
         private TreasureChest currentChestInRange;
         private bool isUIActive = false;
+        private bool isNearExitGate = false;
 
         private void Awake()
         {
@@ -174,48 +188,56 @@ namespace CatacumbasWhitemore
                 // ... [código de UI activo] ...
             }
 
-            // Detectar interacción con llaves de tesoro (R)
-            if (Input.GetKeyDown(KeyCode.R) && currentKeyInRange != null)
+            // Detectar interacción con la tecla R (Llaves y Cofres)
+            if (Input.GetKeyDown(KeyCode.R))
             {
-                currentKeyInRange.Collect();
-                currentKeyInRange = null;
-                
-                // NUEVO: Ocultar indicador al recoger la llave
-                if (GameUI.Instance != null) GameUI.Instance.ShowIndicator(GameUI.InteractType.Ninguno, false);
-            }
-
-            // Detectar interacción con cofres (G)
-            if (Input.GetKeyDown(KeyCode.G) && currentChestInRange != null)
-            {
-                if (LevelManager.Instance != null)
+                if (currentKeyInRange != null)
                 {
-                    if (LevelManager.Instance.TreasureKeys > 0)
+                    currentKeyInRange.Collect();
+                    currentKeyInRange = null;
+                    if (GameUI.Instance != null) GameUI.Instance.ShowIndicator(GameUI.InteractType.Ninguno, false);
+                }
+                else if (currentKeyItemInRange != null)
+                {
+                    currentKeyItemInRange.Collect();
+                    currentKeyItemInRange = null;
+                    if (GameUI.Instance != null) GameUI.Instance.ShowIndicator(GameUI.InteractType.Ninguno, false);
+                }
+                else if (currentChestInRange != null)
+                {
+                    if (LevelManager.Instance != null)
                     {
-                        LevelManager.Instance.UseTreasureKey();
-                        currentChestInRange.Open();
-                        currentChestInRange = null;
-                        
-                        // NUEVO: Ocultar indicador al abrir con éxito el cofre
-                        if (GameUI.Instance != null) GameUI.Instance.ShowIndicator(GameUI.InteractType.Ninguno, false);
-                    }
-                    else
-                    {
-                        // NUEVO: Mostrar el indicador de que falta llave (InputIndicator3)
-                        if (GameUI.Instance != null)
+                        if (LevelManager.Instance.TreasureKeys > 0)
                         {
-                            GameUI.Instance.ShowIndicator(GameUI.InteractType.FaltaLlave, true);
-                            
+                            LevelManager.Instance.UseTreasureKey();
+                            currentChestInRange.Open();
+                            currentChestInRange = null;
+                            if (GameUI.Instance != null) GameUI.Instance.ShowIndicator(GameUI.InteractType.Ninguno, false);
+                        }
+                        else
+                        {
+                            if (GameUI.Instance != null)
+                            {
+                                GameUI.Instance.ShowIndicator(GameUI.InteractType.FaltaLlave, true);
+                            }
                         }
                     }
                 }
             }
 
-            // Detectar interacción con escondites
+            // Detectar interacción con la tecla E (Escondites y Salida)
             if (Input.GetKeyDown(KeyCode.E))
             {
                 if (isHiding)
                 {
                     Unhide();
+                }
+                else if (isNearExitGate)
+                {
+                    if (LevelManager.Instance != null)
+                    {
+                        LevelManager.Instance.TryExit();
+                    }
                 }
                 else if (currentHidingSpot != null)
                 {
@@ -454,9 +476,11 @@ namespace CatacumbasWhitemore
             // Llegar a la puerta de salida (Ossuary Gate)
             else if (other.CompareTag("ExitGate"))
             {
-                if (LevelManager.Instance != null)
+                isNearExitGate = true;
+                if (GameUI.Instance != null)
                 {
-                    LevelManager.Instance.TryExit();
+                    GameUI.Instance.ShowFeedbackMessage("Puerta de Salida. Presiona E para escapar.");
+                    GameUI.Instance.ShowIndicator(GameUI.InteractType.Escondite, true);
                 }
             }
 
@@ -481,6 +505,15 @@ namespace CatacumbasWhitemore
                 
                 if (GameUI.Instance != null)
                 {
+                    GameUI.Instance.ShowIndicator(GameUI.InteractType.Ninguno, false);
+                }
+            }
+            else if (other.CompareTag("ExitGate"))
+            {
+                isNearExitGate = false;
+                if (GameUI.Instance != null)
+                {
+                    GameUI.Instance.ShowFeedbackMessage("");
                     GameUI.Instance.ShowIndicator(GameUI.InteractType.Ninguno, false);
                 }
             }
@@ -594,7 +627,25 @@ namespace CatacumbasWhitemore
                 currentKeyInRange = null;
                 if (GameUI.Instance != null) GameUI.Instance.ShowIndicator(GameUI.InteractType.Ninguno, false);
             }
-            
+        }
+
+        public void SetNearKeyItem(KeyItem keyItem)
+        {
+            currentKeyItemInRange = keyItem;
+            if (GameUI.Instance != null)
+            {
+                GameUI.Instance.ShowFeedbackMessage("");
+                GameUI.Instance.ShowIndicator(GameUI.InteractType.Llave, true);
+            }
+        }
+
+        public void RemoveNearKeyItem(KeyItem keyItem)
+        {
+            if (currentKeyItemInRange == keyItem)
+            {
+                currentKeyItemInRange = null;
+                if (GameUI.Instance != null) GameUI.Instance.ShowIndicator(GameUI.InteractType.Ninguno, false);
+            }
         }
 
         public void SetNearChest(TreasureChest chest)
@@ -606,7 +657,7 @@ namespace CatacumbasWhitemore
             }
             if (GameUI.Instance != null)
             {
-                GameUI.Instance.ShowIndicator(GameUI.InteractType.Cofre, true);
+                GameUI.Instance.ShowIndicator(GameUI.InteractType.Llave, true);
             }
         }
 
@@ -618,7 +669,6 @@ namespace CatacumbasWhitemore
                 if (GameUI.Instance != null) GameUI.Instance.ShowIndicator(GameUI.InteractType.Ninguno, false);
             }
         }
-
         private void SetupLanternLights()
         {
             // 1. Buscar y oscurecer la luz global en la escena
@@ -628,8 +678,8 @@ namespace CatacumbasWhitemore
             {
                 if (l != null && l.lightType == UnityEngine.Rendering.Universal.Light2D.LightType.Global)
                 {
-                    l.intensity = 0.12f; // Oscuridad atmosférica (12% de luz ambiental)
-                    l.color = new Color(0.2f, 0.25f, 0.35f); // Tono azulado frío de catacumba
+                    l.intensity = 0.7f; // Brillo inicial alto
+                    l.color = Color.white; // Luz blanca
                     hasGlobal = true;
                 }
             }
@@ -640,8 +690,8 @@ namespace CatacumbasWhitemore
                 GameObject glObj = new GameObject("Global Light 2D");
                 var gl = glObj.AddComponent<UnityEngine.Rendering.Universal.Light2D>();
                 gl.lightType = UnityEngine.Rendering.Universal.Light2D.LightType.Global;
-                gl.intensity = 0.12f;
-                gl.color = new Color(0.2f, 0.25f, 0.35f);
+                gl.intensity = 0.7f;
+                gl.color = Color.white;
             }
 
             // 2. Crear luz de Aura (360 grados) alrededor de Edmund
@@ -652,9 +702,9 @@ namespace CatacumbasWhitemore
             var aura = lanternAuraObj.AddComponent<UnityEngine.Rendering.Universal.Light2D>();
             aura.lightType = UnityEngine.Rendering.Universal.Light2D.LightType.Point;
             aura.color = new Color(1f, 0.92f, 0.8f); // Luz cálida y suave
-            aura.intensity = 0.45f;
-            aura.pointLightOuterRadius = 3.5f;
-            aura.pointLightInnerRadius = 0.5f;
+            aura.intensity = lanternAuraIntensity;
+            aura.pointLightOuterRadius = lanternAuraRadius;
+            aura.pointLightInnerRadius = lanternAuraRadius * 0.15f;
 
             // 3. Crear el Cono de la Linterna (Spotlight direccional)
             lanternConeObj = new GameObject("PlayerLanternCone");
@@ -664,11 +714,11 @@ namespace CatacumbasWhitemore
             var cone = lanternConeObj.AddComponent<UnityEngine.Rendering.Universal.Light2D>();
             cone.lightType = UnityEngine.Rendering.Universal.Light2D.LightType.Point;
             cone.color = new Color(1f, 0.95f, 0.85f); // Luz cálida intensa de linterna
-            cone.intensity = 1.6f;
-            cone.pointLightOuterRadius = 8.5f;
-            cone.pointLightInnerRadius = 1.0f;
-            cone.pointLightOuterAngle = 85f; // Ángulo del cono de luz
-            cone.pointLightInnerAngle = 15f; // Suavizado de bordes
+            cone.intensity = lanternConeIntensity;
+            cone.pointLightOuterRadius = lanternConeRadius;
+            cone.pointLightInnerRadius = lanternConeRadius * 0.12f;
+            cone.pointLightOuterAngle = lanternConeAngle; // Ángulo del cono de luz
+            cone.pointLightInnerAngle = lanternConeAngle * 0.18f; // Suavizado de bordes
         }
     }
 }

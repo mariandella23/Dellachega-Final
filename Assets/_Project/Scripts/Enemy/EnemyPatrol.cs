@@ -1,5 +1,6 @@
 using UnityEngine;
 using System.Collections;
+using System.Collections.Generic;
 
 namespace CatacumbasWhitemore
 {
@@ -20,6 +21,25 @@ namespace CatacumbasWhitemore
         
         [Tooltip("Velocidad del enemigo al merodear.")]
         public float speed = 2.0f;
+
+        private int currentPatrolIndex = 0;
+        private Vector2[] patrolWaypoints = new Vector2[]
+        {
+            new Vector2(9f, 7f),    // Spawn area / Center
+            new Vector2(18f, 7f),   // Center-Right corridor
+            new Vector2(18f, 13f),  // Top-Right corridor
+            new Vector2(13f, 11f),  // Inside right room
+            new Vector2(10f, 13f),  // Top-Center
+            new Vector2(1f, 13f),   // Top-Left corridor
+            new Vector2(3f, 10f),   // Inside left room
+            new Vector2(1f, 7f),    // Center-Left corridor
+            new Vector2(1f, 5f),    // Bottom-Left corridor
+            new Vector2(9f, 5f),    // Bottom-Center corridor
+            new Vector2(9f, 1f),    // Bottom corridor
+            new Vector2(18f, 1f),   // Bottom-Right corner
+            new Vector2(18f, 5f),   // Bottom-Right room
+            new Vector2(13f, 5f)    // Bottom-Center room
+        };
 
         [Header("Ajustes de Persecución")]
         [Tooltip("Velocidad de persecución cuando el enemigo corre tras de ti.")]
@@ -56,6 +76,9 @@ namespace CatacumbasWhitemore
         private SpriteRenderer spriteRenderer;
         private Animator anim;
         private Transform playerTransform;
+
+        private float baseSpeed = 2.0f;
+        private float baseChaseSpeed = 3.2f;
         
         private float nextAttackTime;
         private string currentAnimState;
@@ -86,6 +109,12 @@ namespace CatacumbasWhitemore
         private bool isPhysicsStuck = false;
         private Vector2 stuckMoveOffset = Vector2.zero;
         private float stuckResolveTimer = 0f;
+
+        // Variables de navegación A*
+        private List<Vector2> currentPath;
+        private int currentPathIndex;
+        private float pathUpdateTimer = 0f;
+
 
         private void Awake()
         {
@@ -166,12 +195,20 @@ namespace CatacumbasWhitemore
                 playerTransform = playerObj.transform;
             }
 
-            // Iniciar retraso de 5 segundos
-            StartCoroutine(SpawnDelayCoroutine(5f));
+            // Iniciar retraso de 5 segundos solo si ya se recogió al menos una llave
+            if (LevelManager.Instance != null && LevelManager.Instance.TotalKeysCollected >= 1)
+            {
+                StartCoroutine(SpawnDelayCoroutine(5f));
+            }
+            else
+            {
+                SetEnemyActiveState(false);
+            }
         }
 
         private void Update()
         {
+            UpdateSpeedMultiplier();
             UpdateTensionMusic();
 
             if (isDelayed)
@@ -426,7 +463,7 @@ namespace CatacumbasWhitemore
 
             if (isSpawnWalkingDown)
             {
-                // Salir de la puerta/escaleras dirigiéndose 2.0 unidades hacia abajo pero usando esquive
+                // Salir de la puerta/escaleras dirigiéndose 2.0 unidades hacia abajo
                 moveTarget = (Vector2)initialPosition + Vector2.down * 2.0f;
                 currentSpeed = speed;
                 shouldMove = true;
@@ -438,88 +475,126 @@ namespace CatacumbasWhitemore
 
                 if (!isPlayerHiding)
                 {
-                    float distance = Vector2.Distance(transform.position, playerTransform.position);
-                    if (distance > attackRange)
+                    float distToPlayer = Vector2.Distance(transform.position, playerTransform.position);
+                    bool canDetectPlayer = distToPlayer <= detectionRange;
+
+                    if (canDetectPlayer)
                     {
-                        moveTarget = playerTransform.position;
-                        currentSpeed = chaseSpeed;
-                        shouldMove = true;
+                        // ESTADO: Persecución (Chase)
+                        pathUpdateTimer += Time.fixedDeltaTime;
+                        if (pathUpdateTimer >= 0.25f || currentPath == null || currentPath.Count == 0)
+                        {
+                            pathUpdateTimer = 0f;
+                            currentPath = Pathfinding2D.FindPath(transform.position, playerTransform.position);
+                            currentPathIndex = 0;
+                        }
+
+                        if (currentPath != null && currentPathIndex < currentPath.Count)
+                        {
+                            moveTarget = currentPath[currentPathIndex];
+                            if (Vector2.Distance(transform.position, moveTarget) < 0.4f)
+                            {
+                                currentPathIndex++;
+                                if (currentPathIndex < currentPath.Count)
+                                {
+                                    moveTarget = currentPath[currentPathIndex];
+                                }
+                            }
+                            currentSpeed = chaseSpeed;
+                            shouldMove = true;
+                        }
+                        else
+                        {
+                            moveTarget = playerTransform.position;
+                            currentSpeed = chaseSpeed;
+                            shouldMove = true;
+                        }
+                    }
+                    else
+                    {
+                        // ESTADO: Patrulla (Patrol)
+                        Vector2 currentWaypoint = patrolWaypoints[currentPatrolIndex];
+                        if (Vector2.Distance(transform.position, currentWaypoint) < 0.6f)
+                        {
+                            currentPatrolIndex = (currentPatrolIndex + 1) % patrolWaypoints.Length;
+                            currentWaypoint = patrolWaypoints[currentPatrolIndex];
+                            currentPath = null; // Forzar recalculación de camino
+                        }
+
+                        pathUpdateTimer += Time.fixedDeltaTime;
+                        if (pathUpdateTimer >= 0.25f || currentPath == null || currentPath.Count == 0)
+                        {
+                            pathUpdateTimer = 0f;
+                            currentPath = Pathfinding2D.FindPath(transform.position, currentWaypoint);
+                            currentPathIndex = 0;
+                        }
+
+                        if (currentPath != null && currentPathIndex < currentPath.Count)
+                        {
+                            moveTarget = currentPath[currentPathIndex];
+                            if (Vector2.Distance(transform.position, moveTarget) < 0.4f)
+                            {
+                                currentPathIndex++;
+                                if (currentPathIndex < currentPath.Count)
+                                {
+                                    moveTarget = currentPath[currentPathIndex];
+                                }
+                            }
+                            currentSpeed = speed;
+                            shouldMove = true;
+                        }
+                        else
+                        {
+                            moveTarget = currentWaypoint;
+                            currentSpeed = speed;
+                            shouldMove = true;
+                        }
                     }
                 }
                 else
                 {
-                    moveTarget = wanderTarget;
-                    currentSpeed = speed;
-                    shouldMove = true;
+                    // Si el jugador está escondido, merodear (wander)
+                    pathUpdateTimer += Time.fixedDeltaTime;
+                    if (pathUpdateTimer >= 0.25f || currentPath == null || currentPath.Count == 0)
+                    {
+                        pathUpdateTimer = 0f;
+                        currentPath = Pathfinding2D.FindPath(transform.position, wanderTarget);
+                        currentPathIndex = 0;
+                    }
+
+                    if (currentPath != null && currentPathIndex < currentPath.Count)
+                    {
+                        moveTarget = currentPath[currentPathIndex];
+                        if (Vector2.Distance(transform.position, moveTarget) < 0.4f)
+                        {
+                            currentPathIndex++;
+                            if (currentPathIndex < currentPath.Count)
+                            {
+                                moveTarget = currentPath[currentPathIndex];
+                            }
+                        }
+                        currentSpeed = speed;
+                        shouldMove = true;
+                    }
+                    else
+                    {
+                        moveTarget = wanderTarget;
+                        currentSpeed = speed;
+                        shouldMove = true;
+                    }
                 }
             }
             else
             {
+                // Wander por defecto si no hay jugador
                 moveTarget = wanderTarget;
                 currentSpeed = speed;
                 shouldMove = true;
             }
 
-            // --- DETECTOR FÍSICO DE ATASCO ---
-            if (shouldMove)
-            {
-                physicsStuckCheckTimer += Time.fixedDeltaTime;
-                if (physicsStuckCheckTimer >= 0.2f)
-                {
-                    float distMoved = Vector2.Distance(transform.position, physicsLastPosition);
-                    if (distMoved < 0.05f)
-                    {
-                        physicsStuckTimer += 0.2f;
-                    }
-                    else
-                    {
-                        physicsStuckTimer = 0f;
-                        isPhysicsStuck = false;
-                    }
-                    physicsLastPosition = transform.position;
-                    physicsStuckCheckTimer = 0f;
-                }
-
-                if (physicsStuckTimer >= 0.8f)
-                {
-                    if (!isPhysicsStuck)
-                    {
-                        isPhysicsStuck = true;
-                        if (collisionNormal != Vector2.zero)
-                        {
-                            // Elegir dirección perpendicular al obstáculo para rodearlo lateralmente
-                            stuckMoveOffset = new Vector2(-collisionNormal.y, collisionNormal.x).normalized;
-                            if (Random.value > 0.5f) stuckMoveOffset = -stuckMoveOffset;
-                        }
-                        else
-                        {
-                            stuckMoveOffset = Random.insideUnitCircle.normalized;
-                        }
-                        stuckResolveTimer = 0.5f; // Resolver durante 0.5 segundos
-                    }
-                }
-            }
-            else
-            {
-                physicsStuckTimer = 0f;
-                isPhysicsStuck = false;
-            }
-
-            if (isPhysicsStuck)
-            {
-                stuckResolveTimer -= Time.fixedDeltaTime;
-                if (stuckResolveTimer <= 0f)
-                {
-                    isPhysicsStuck = false;
-                    physicsStuckTimer = 0f;
-                }
-                // Sobrescribir el objetivo para obligar al enemigo a esquivar lateralmente
-                moveTarget = (Vector2)transform.position + stuckMoveOffset * 2.0f;
-            }
-            // ---------------------------------
-
             if (shouldMove && rb != null)
             {
+                // Usamos GetSteeringDirection para evitar pequeños obstáculos dinámicos
                 Vector2 finalDirection = GetSteeringDirection(moveTarget, currentSpeed);
 
                 #pragma warning disable 0618
@@ -687,7 +762,14 @@ namespace CatacumbasWhitemore
             if (gameObject.activeInHierarchy)
             {
                 StopAllCoroutines();
-                StartCoroutine(SpawnDelayCoroutine(5f));
+                if (LevelManager.Instance != null && LevelManager.Instance.TotalKeysCollected >= 1)
+                {
+                    StartCoroutine(SpawnDelayCoroutine(5f));
+                }
+                else
+                {
+                    SetEnemyActiveState(false);
+                }
             }
         }
 
@@ -743,20 +825,37 @@ namespace CatacumbasWhitemore
             switch (difficulty)
             {
                 case DifficultyLevel.Easy:
-                    speed = 1.0f;
-                    chaseSpeed = 1.8f;
+                    baseSpeed = 1.0f;
+                    baseChaseSpeed = 1.8f;
                     detectionRange = 4.0f;
                     break;
                 case DifficultyLevel.Medium:
-                    speed = 1.5f;
-                    chaseSpeed = 2.5f;
+                    baseSpeed = 1.5f;
+                    baseChaseSpeed = 2.5f;
                     detectionRange = 5.5f;
                     break;
                 case DifficultyLevel.Hard:
-                    speed = 2.0f;
-                    chaseSpeed = 3.2f;
+                    baseSpeed = 2.0f;
+                    baseChaseSpeed = 3.2f;
                     detectionRange = 7.5f;
                     break;
+            }
+            UpdateSpeedMultiplier();
+        }
+
+        private void UpdateSpeedMultiplier()
+        {
+            if (LevelManager.Instance != null)
+            {
+                int keys = LevelManager.Instance.TotalKeysCollected;
+                // Aumentamos 0.5 a la velocidad base de merodeo y 0.7 a la de persecución por cada llave de tesoro obtenida.
+                speed = baseSpeed + (keys * 0.5f);
+                chaseSpeed = baseChaseSpeed + (keys * 0.7f);
+            }
+            else
+            {
+                speed = baseSpeed;
+                chaseSpeed = baseChaseSpeed;
             }
         }
 
@@ -821,6 +920,161 @@ namespace CatacumbasWhitemore
             if (collision.contactCount > 0)
             {
                 collisionNormal = collision.GetContact(0).normal;
+            }
+        }
+
+        public void SetEnemyActiveState(bool active)
+        {
+            if (active)
+            {
+                if (isDelayed)
+                {
+                    // Si estaba inactivo, comenzar el proceso de spawn normal (delay de 5s)
+                    isDelayed = false;
+                    if (gameObject.activeInHierarchy)
+                    {
+                        StartCoroutine(SpawnDelayCoroutine(5f));
+                    }
+                }
+            }
+            else
+            {
+                isDelayed = true;
+                isSpawnWalkingDown = false;
+                StopAllCoroutines();
+                transform.position = initialPosition;
+                if (rb != null)
+                {
+                    #pragma warning disable 0618
+                    rb.velocity = Vector2.zero;
+                    #pragma warning restore 0618
+                    rb.position = initialPosition;
+                }
+                if (spriteRenderer != null) spriteRenderer.enabled = false;
+                if (enemyCollider != null) enemyCollider.enabled = false;
+                if (enemyAuraObj != null) enemyAuraObj.SetActive(false);
+            }
+        }
+
+        // Clase auxiliar interna para el pathfinding A*
+        private class Pathfinding2D
+        {
+            private class Node
+            {
+                public Vector2 pos;
+                public Node parent;
+                public float gCost;
+                public float hCost;
+                public float fCost => gCost + hCost;
+                public Node(Vector2 pos) { this.pos = pos; }
+            }
+
+            public static List<Vector2> FindPath(Vector2 start, Vector2 target)
+            {
+                float cellSize = 0.6f;
+                Vector2 gridStart = RoundToGrid(start, cellSize);
+                Vector2 gridTarget = RoundToGrid(target, cellSize);
+
+                List<Node> openSet = new List<Node>();
+                HashSet<Vector2> closedSet = new HashSet<Vector2>();
+
+                Node startNode = new Node(gridStart);
+                openSet.Add(startNode);
+
+                int maxIterations = 500;
+                int iterations = 0;
+
+                while (openSet.Count > 0 && iterations < maxIterations)
+                {
+                    iterations++;
+                    Node current = openSet[0];
+                    for (int i = 1; i < openSet.Count; i++)
+                    {
+                        if (openSet[i].fCost < current.fCost || (openSet[i].fCost == current.fCost && openSet[i].hCost < current.hCost))
+                        {
+                            current = openSet[i];
+                        }
+                    }
+
+                    openSet.Remove(current);
+                    closedSet.Add(current.pos);
+
+                    if (Vector2.Distance(current.pos, gridTarget) < cellSize * 1.1f)
+                    {
+                        return RetracePath(startNode, current);
+                    }
+
+                    Vector2[] neighbors = {
+                        new Vector2(0, cellSize), new Vector2(0, -cellSize),
+                        new Vector2(cellSize, 0), new Vector2(-cellSize, 0),
+                        new Vector2(cellSize, cellSize), new Vector2(-cellSize, cellSize),
+                        new Vector2(cellSize, -cellSize), new Vector2(-cellSize, -cellSize)
+                    };
+
+                    foreach (Vector2 dir in neighbors)
+                    {
+                        Vector2 neighborPos = current.pos + dir;
+
+                        if (closedSet.Contains(neighborPos)) continue;
+                        if (IsPointBlocked(neighborPos)) continue;
+
+                        float newMovementCostToNeighbor = current.gCost + Vector2.Distance(current.pos, neighborPos);
+                        Node neighborNode = openSet.Find(n => n.pos == neighborPos);
+
+                        if (neighborNode == null)
+                        {
+                            neighborNode = new Node(neighborPos)
+                            {
+                                gCost = newMovementCostToNeighbor,
+                                hCost = Vector2.Distance(neighborPos, gridTarget),
+                                parent = current
+                            };
+                            openSet.Add(neighborNode);
+                        }
+                        else if (newMovementCostToNeighbor < neighborNode.gCost)
+                        {
+                            neighborNode.gCost = newMovementCostToNeighbor;
+                            neighborNode.parent = current;
+                        }
+                    }
+                }
+
+                return null;
+            }
+
+            private static Vector2 RoundToGrid(Vector2 pos, float cellSize)
+            {
+                return new Vector2(
+                    Mathf.Round(pos.x / cellSize) * cellSize,
+                    Mathf.Round(pos.y / cellSize) * cellSize
+                );
+            }
+
+            private static bool IsPointBlocked(Vector2 point)
+            {
+                Collider2D[] hits = Physics2D.OverlapCircleAll(point, 0.38f);
+                foreach (var hit in hits)
+                {
+                    if (hit == null) continue;
+                    if (hit.isTrigger) continue;
+                    if (hit.gameObject.CompareTag("Player") || hit.gameObject.CompareTag("Enemy")) continue;
+                    if (hit.gameObject.name.ToUpper().Contains("OBJETO")) continue;
+                    return true;
+                }
+                return false;
+            }
+
+            private static List<Vector2> RetracePath(Node startNode, Node endNode)
+            {
+                List<Vector2> path = new List<Vector2>();
+                Node current = endNode;
+                while (current != startNode)
+                {
+                    path.Add(current.pos);
+                    current = current.parent;
+                }
+                path.Reverse();
+                return path;
             }
         }
     }

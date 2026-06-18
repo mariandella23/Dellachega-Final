@@ -14,6 +14,7 @@ public class CreadorColisionesRuntime : MonoBehaviour
     {
         public Vector2 posicion;
         public Vector2 tamano;
+        public float rotacion;
     }
 
     [System.Serializable]
@@ -32,9 +33,23 @@ public class CreadorColisionesRuntime : MonoBehaviour
     private List<GameObject> murosCreados = new List<GameObject>();
     private Texture2D texturaLinea;
 
+    private string GetRutaArchivo()
+    {
+#if UNITY_EDITOR
+        string dirResources = Path.Combine(Application.dataPath, "Resources");
+        if (!Directory.Exists(dirResources))
+        {
+            Directory.CreateDirectory(dirResources);
+        }
+        return Path.Combine(dirResources, nombreArchivo);
+#else
+        return "";
+#endif
+    }
+
     void Awake()
     {
-        rutaArchivo = Path.Combine(Application.dataPath, nombreArchivo);
+        rutaArchivo = GetRutaArchivo();
         CargarMuros();
     }
 
@@ -174,14 +189,18 @@ public class CreadorColisionesRuntime : MonoBehaviour
         InstanciarMuroFisico(centro, tamano);
     }
 
-    void InstanciarMuroFisico(Vector2 posicion, Vector2 tamano)
+    void InstanciarMuroFisico(Vector2 posicion, Vector2 tamano, float rotacion = 0f)
     {
         GameObject nuevoMuro = new GameObject("Muro_Invisible_Interno");
         nuevoMuro.transform.parent = this.transform;
         nuevoMuro.transform.position = posicion;
+        nuevoMuro.transform.rotation = Quaternion.Euler(0f, 0f, rotacion);
 
         BoxCollider2D collider = nuevoMuro.AddComponent<BoxCollider2D>();
         collider.size = tamano;
+
+        // Añadir el script de ayuda para dibujado y selección en escena
+        nuevoMuro.AddComponent<MuroColisionHelper>();
 
         murosCreados.Add(nuevoMuro);
     }
@@ -227,43 +246,95 @@ public class CreadorColisionesRuntime : MonoBehaviour
         Debug.Log("CreadorColisionesRuntime: Todos los muros internos han sido eliminados.");
     }
 
-    void GuardarMuros()
+    [ContextMenu("Guardar Muros")]
+    public void GuardarMuros()
     {
+#if !UNITY_EDITOR
+        // En build no guardamos para evitar excepciones (Application.dataPath no suele ser escribible)
+        return;
+#else
+        string path = GetRutaArchivo();
+        if (string.IsNullOrEmpty(path)) return;
+
         ListaMuros lista = new ListaMuros();
-        foreach (var muro in murosCreados)
+        
+        // Buscar dinámicamente en los hijos de este transform en lugar de usar la lista en memoria
+        for (int i = 0; i < transform.childCount; i++)
         {
-            if (muro == null) continue;
-            BoxCollider2D col = muro.GetComponent<BoxCollider2D>();
-            if (col != null)
+            Transform hijo = transform.GetChild(i);
+            if (hijo.gameObject.name == "Muro_Invisible_Interno")
             {
-                MuroData data = new MuroData();
-                data.posicion = muro.transform.position;
-                data.tamano = col.size;
-                lista.muros.Add(data);
+                BoxCollider2D col = hijo.GetComponent<BoxCollider2D>();
+                if (col != null)
+                {
+                    MuroData data = new MuroData();
+                    data.posicion = hijo.position;
+                    // Multiplicar el tamaño del collider por la escala del objeto para obtener el tamaño real
+                    data.tamano = col.size * (Vector2)hijo.localScale;
+                    data.rotacion = hijo.eulerAngles.z;
+                    lista.muros.Add(data);
+                }
             }
         }
 
         string json = JsonUtility.ToJson(lista, true);
-        File.WriteAllText(rutaArchivo, json);
+        File.WriteAllText(path, json);
+        UnityEditor.AssetDatabase.ImportAsset("Assets/Resources/" + nombreArchivo);
+#endif
     }
 
-    void CargarMuros()
+    [ContextMenu("Cargar Muros")]
+    public void CargarMuros()
     {
-        foreach (var muro in murosCreados)
+        // Encontrar y destruir todos los hijos llamados "Muro_Invisible_Interno" de forma segura tanto en Play como en Edit Mode
+        List<GameObject> aDestruir = new List<GameObject>();
+        for (int i = 0; i < transform.childCount; i++)
         {
-            if (muro != null) Destroy(muro);
+            GameObject hijo = transform.GetChild(i).gameObject;
+            if (hijo.name == "Muro_Invisible_Interno")
+            {
+                aDestruir.Add(hijo);
+            }
+        }
+
+        foreach (var hijo in aDestruir)
+        {
+            if (Application.isPlaying)
+                Destroy(hijo);
+            else
+                DestroyImmediate(hijo);
         }
         murosCreados.Clear();
 
-        if (File.Exists(rutaArchivo))
+        string json = "";
+        string path = GetRutaArchivo();
+
+#if UNITY_EDITOR
+        if (File.Exists(path))
         {
-            string json = File.ReadAllText(rutaArchivo);
+            json = File.ReadAllText(path);
+        }
+#else
+        string nombreSinExtension = Path.GetFileNameWithoutExtension(nombreArchivo);
+        TextAsset textAsset = Resources.Load<TextAsset>(nombreSinExtension);
+        if (textAsset != null)
+        {
+            json = textAsset.text;
+        }
+        else
+        {
+            Debug.LogError("CreadorColisionesRuntime: ¡No se encontró el archivo de colisiones " + nombreSinExtension + " en Resources!");
+        }
+#endif
+
+        if (!string.IsNullOrEmpty(json))
+        {
             ListaMuros lista = JsonUtility.FromJson<ListaMuros>(json);
             if (lista != null && lista.muros != null)
             {
                 foreach (var data in lista.muros)
                 {
-                    InstanciarMuroFisico(data.posicion, data.tamano);
+                    InstanciarMuroFisico(data.posicion, data.tamano, data.rotacion);
                 }
                 Debug.Log("CreadorColisionesRuntime: Cargadas " + lista.muros.Count + " paredes interiores invisibles.");
             }

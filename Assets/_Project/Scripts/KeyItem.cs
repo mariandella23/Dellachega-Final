@@ -27,18 +27,38 @@ namespace CatacumbasWhitemore
 
         private void OnTriggerEnter2D(Collider2D other)
         {
-            // Detectar si colisiona con el jugador (debe tener el Tag "Player")
             if (other.CompareTag("Player"))
             {
-                if (LevelManager.Instance != null)
+                PlayerController player = other.GetComponent<PlayerController>();
+                if (player != null)
                 {
-                    LevelManager.Instance.CollectKey(keyType);
-                    gameObject.SetActive(false); // Desactivar la llave tras ser recolectada
+                    player.SetNearKeyItem(this);
                 }
-                else
+            }
+        }
+
+        private void OnTriggerExit2D(Collider2D other)
+        {
+            if (other.CompareTag("Player"))
+            {
+                PlayerController player = other.GetComponent<PlayerController>();
+                if (player != null)
                 {
-                    Debug.LogWarning("LevelManager no está inicializado en la escena.");
+                    player.RemoveNearKeyItem(this);
                 }
+            }
+        }
+
+        public void Collect()
+        {
+            if (LevelManager.Instance != null)
+            {
+                LevelManager.Instance.CollectKey(keyType);
+                gameObject.SetActive(false);
+            }
+            else
+            {
+                Debug.LogWarning("LevelManager no está inicializado en la escena.");
             }
         }
     }

@@ -81,6 +81,8 @@ namespace CatacumbasWhitemore
             // Añadir el script puente para redireccionar colisiones
             var bridge = triggerObj.AddComponent<TreasureChestTriggerBridge>();
             bridge.parentChest = this;
+
+            SetupGoldenHighlight();
         }
 
         public void OnPlayerEnter(PlayerController player)
@@ -101,6 +103,12 @@ namespace CatacumbasWhitemore
             if (isOpened) return;
 
             isOpened = true;
+
+            // Apagar brillo de highlight al abrirse
+            if (highlightLightObj != null)
+            {
+                highlightLightObj.SetActive(false);
+            }
             
             // Mostrar la carta correspondiente en el UI
             if (GameUI.Instance != null)
@@ -113,6 +121,28 @@ namespace CatacumbasWhitemore
             {
                 spriteRenderer.color = new Color(0.5f, 0.5f, 0.5f, 0.8f);
             }
+        }
+
+        private GameObject highlightLightObj;
+
+        private void SetupGoldenHighlight()
+        {
+            var sr = GetComponent<SpriteRenderer>();
+            if (sr != null)
+            {
+                sr.color = new Color(1.0f, 0.9f, 0.6f);
+            }
+
+            highlightLightObj = new GameObject("ChestHighlightLight");
+            highlightLightObj.transform.SetParent(transform, false);
+            highlightLightObj.transform.localPosition = Vector3.zero;
+
+            var light = highlightLightObj.AddComponent<UnityEngine.Rendering.Universal.Light2D>();
+            light.lightType = UnityEngine.Rendering.Universal.Light2D.LightType.Point;
+            light.color = new Color(1.0f, 0.82f, 0.35f);
+            light.intensity = 1.2f;
+            light.pointLightOuterRadius = 2.5f;
+            light.pointLightInnerRadius = 0.3f;
         }
     }
 
