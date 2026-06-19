@@ -534,7 +534,7 @@ namespace CatacumbasWhitemore
                 if (rb != null)
                 {
                     #pragma warning disable 0618
-                    rb.velocity = Vector2.zero;
+                    rb.linearVelocity = Vector2.zero;
                     #pragma warning restore 0618
                 }
                 return;
@@ -684,12 +684,12 @@ namespace CatacumbasWhitemore
                 Vector2 finalDirection = GetSteeringDirection(moveTarget, currentSpeed);
 
                 #pragma warning disable 0618
-                rb.velocity = finalDirection * currentSpeed;
+                rb.linearVelocity = finalDirection * currentSpeed;
                 #pragma warning restore 0618
 
                 // Voltear sprite según la dirección de la velocidad física
                 #pragma warning disable 0618
-                float vx = rb.velocity.x;
+                float vx = rb.linearVelocity.x;
                 #pragma warning restore 0618
                 if (vx < -0.05f)
                 {
@@ -703,7 +703,7 @@ namespace CatacumbasWhitemore
             else if (rb != null)
             {
                 #pragma warning disable 0618
-                rb.velocity = Vector2.zero;
+                rb.linearVelocity = Vector2.zero;
                 #pragma warning restore 0618
             }
         }
@@ -834,12 +834,25 @@ namespace CatacumbasWhitemore
 
             if (Time.time >= nextAttackTime)
             {
-                nextAttackTime = Time.time + attackCooldown;
+                // Establecer un cooldown gigante para que ataque solo una vez (Muerte instantánea)
+                nextAttackTime = float.MaxValue; 
                 
+                // Detener al enemigo para que no siga deslizándose mientras te mata
+                if (rb != null) rb.linearVelocity = Vector2.zero;
+                speed = 0;
+                chaseSpeed = 0;
+                isChasing = false;
+
                 if (LevelManager.Instance != null)
                 {
-                    LevelManager.Instance.PlayerHit();
+                    // Llama a tu función de Game Over
+                    LevelManager.Instance.GameOver(); 
                 }
+                
+                // Cortar TODA la música de tensión del enemigo de inmediato
+                if (heartbeatAudioSource != null) heartbeatAudioSource.Stop();
+                if (ambientAudioSource != null) ambientAudioSource.Stop();
+                if (closeAudioSource != null) closeAudioSource.Stop();
             }
         }
 
@@ -868,7 +881,7 @@ namespace CatacumbasWhitemore
             if (rb != null)
             {
                 #pragma warning disable 0618
-                rb.velocity = Vector2.zero;
+                rb.linearVelocity = Vector2.zero;
                 #pragma warning restore 0618
                 rb.position = initialPosition;
             }
@@ -883,7 +896,7 @@ namespace CatacumbasWhitemore
             if (rb != null)
             {
                 #pragma warning disable 0618
-                rb.velocity = Vector2.zero;
+                rb.linearVelocity = Vector2.zero;
                 #pragma warning restore 0618
                 rb.position = initialPosition;
             }
@@ -1059,7 +1072,7 @@ namespace CatacumbasWhitemore
                 if (rb != null)
                 {
                     #pragma warning disable 0618
-                    rb.velocity = Vector2.zero;
+                    rb.linearVelocity = Vector2.zero;
                     #pragma warning restore 0618
                     rb.position = initialPosition;
                 }

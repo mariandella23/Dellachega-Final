@@ -49,7 +49,6 @@ namespace CatacumbasWhitemore
         [SerializeField] private Text evidenceText;
         [SerializeField] private GameObject cardPanel;
         [SerializeField] private Image cardImage;
-        [SerializeField] private Button cardSaveButton;
 
         private int currentCardIndex = -1;
         private Coroutine messageCoroutine;
@@ -91,7 +90,6 @@ namespace CatacumbasWhitemore
                 feedbackText.text = "";
             }
 
-            // Forzar a que todos los indicadores de interacción usen la tecla E (excepto InputIndicator1 que usa R)
             if (InputIndicator != null)
             {
                 if (InputIndicator2 != null) InputIndicator2.sprite = InputIndicator.sprite;
@@ -105,33 +103,26 @@ namespace CatacumbasWhitemore
             InitializeTreasureUI();
         }
 
-        // Añadimos un parámetro 'isExhausted' para saber si el jugador se quedó sin aire
         public void UpdateStaminaUI(float fillPercentage, bool isExhausted)
         {
             if (staminaImage != null && staminaSprites != null && staminaSprites.Length > 0)
             {
-                // Calculamos qué imagen usar en base al porcentaje (0.0 a 1.0)
                 int index = Mathf.Clamp(Mathf.RoundToInt(fillPercentage * (staminaSprites.Length - 1)), 0, staminaSprites.Length - 1);
-                
-                // Cambiamos el sprite por el correspondiente
                 staminaImage.sprite = staminaSprites[index];
 
-                // Efecto visual: Si está exhausto, teñimos la barra de un color rojo/naranja
                 if (isExhausted)
                 {
-                    staminaImage.color = new Color(1f, 0.4f, 0.4f); // Rojo claro
+                    staminaImage.color = new Color(1f, 0.4f, 0.4f); 
                 }
                 else
                 {
-                    staminaImage.color = Color.white; // Color original
+                    staminaImage.color = Color.white; 
                 }
             }
         }
 
-        // NUEVO MÉTODO: Enciende la imagen correspondiente y apaga las demás
         public void ShowIndicator(InteractType type, bool show)
         {
-            // Apagamos todos por seguridad
             if (InputIndicator != null) InputIndicator.gameObject.SetActive(false);
             if (InputIndicator1 != null) InputIndicator1.gameObject.SetActive(false);
             if (InputIndicator2 != null) InputIndicator2.gameObject.SetActive(false);
@@ -156,7 +147,6 @@ namespace CatacumbasWhitemore
             }
         }
 
-        // MODIFICADO: Ahora mueve únicamente la imagen que esté activa en ese momento
         public void UpdateIndicatorPosition(Vector3 playerWorldPosition)
         {
             if (currentIndicatorImage != null && Camera.main != null)
@@ -170,10 +160,8 @@ namespace CatacumbasWhitemore
         {
             Debug.Log($"[GameUI DEBUG] InitializeTreasureUI ejecutándose en '{gameObject.name}' (ID: {gameObject.GetEntityId()})");
             Canvas canvas = GetComponentInParent<Canvas>();
-            if (canvas == null)
-            {
-                canvas = FindFirstObjectByType<Canvas>();
-            }
+            if (canvas == null) canvas = FindFirstObjectByType<Canvas>();
+            
             if (canvas == null)
             {
                 Debug.LogError("[GameUI DEBUG] No se encontró ningún Canvas en la escena para crear la interfaz de tesoros.");
@@ -183,24 +171,24 @@ namespace CatacumbasWhitemore
 
             int uiLayer = canvas.gameObject.layer;
 
-            // 0. Posicionar el LivesContainer en la esquina superior izquierda si existe
+            // 0. Vidas
             Transform livesContainer = canvas.transform.Find("LivesContainer");
             if (livesContainer != null)
             {
                 RectTransform rect = livesContainer.GetComponent<RectTransform>();
                 if (rect != null)
                 {
-                    rect.anchorMin = new Vector2(0f, 1f); // Top-left
+                    rect.anchorMin = new Vector2(0f, 1f); 
                     rect.anchorMax = new Vector2(0f, 1f);
                     rect.pivot = new Vector2(0f, 1f);
-                    rect.anchoredPosition = new Vector2(10f, -20f); // Un toque más a la izquierda
-                    rect.sizeDelta = new Vector2(160f, 80f); // Más angosto para evitar superposición
-                    rect.localScale = Vector3.one; // Forzar escala a 1.0 para achicar las linternas gigantes
-                    Debug.Log("[GameUI] LivesContainer posicionado en la esquina superior izquierda y escala reseteada a 1.0.");
+                    rect.anchoredPosition = new Vector2(10f, -20f); 
+                    rect.sizeDelta = new Vector2(160f, 80f); 
+                    rect.localScale = Vector3.one; 
+                    Debug.Log("[GameUI] LivesContainer posicionado.");
                 }
             }
 
-            // 1. Intentar buscar o crear un contenedor para los textos/imágenes de estado (Top-Right)
+            // 1. Status
             Transform statusContainer = canvas.transform.Find("StatusContainer");
             if (statusContainer == null)
             {
@@ -216,17 +204,11 @@ namespace CatacumbasWhitemore
                 rect.pivot = new Vector2(1f, 1f);
                 rect.anchoredPosition = new Vector2(-20f, -20f);
                 rect.sizeDelta = new Vector2(120f, 75f);
-                
-                // NO agregamos el Image component para que sea transparente sin rectángulo de fondo
             }
             else
             {
-                // Si existe el Image component (rectángulo de fondo), lo removemos para que sea completamente transparente
                 Image existingBg = statusContainer.GetComponent<Image>();
-                if (existingBg != null)
-                {
-                    Destroy(existingBg);
-                }
+                if (existingBg != null) Destroy(existingBg);
 
                 RectTransform rect = statusContainer.GetComponent<RectTransform>();
                 if (rect != null)
@@ -239,18 +221,16 @@ namespace CatacumbasWhitemore
                 }
             }
 
-            // Eliminar etiquetas de texto previas ("Llaves" y "Cofres") si existen para limpiar la UI
             Transform keysLabel = statusContainer.Find("KeysLabel");
             if (keysLabel != null) Destroy(keysLabel.gameObject);
             
             Transform evidenceLabel = statusContainer.Find("EvidenceLabel");
             if (evidenceLabel != null) Destroy(evidenceLabel.gameObject);
 
-            // 2. Crear las imágenes de llaves
+            // 2. Llaves
             if (keyImages == null || keyImages.Length == 0)
             {
                 keyImages = new Image[3];
-
                 Sprite keySprite = Resources.Load<Sprite>("llave de tesoro");
                 if (keySprite == null)
                 {
@@ -273,16 +253,15 @@ namespace CatacumbasWhitemore
                     Image img = keyImgObj.AddComponent<Image>();
                     img.sprite = keySprite;
                     img.preserveAspect = true;
-                    img.color = new Color(1f, 1f, 1f, 0.2f); // Empezar transparente/apagado
+                    img.color = new Color(1f, 1f, 1f, 0.2f); 
                     keyImages[i] = img;
                 }
             }
 
-            // 3. Crear las imágenes de evidencias (cofres)
+            // 3. Cofres
             if (evidenceImages == null || evidenceImages.Length == 0)
             {
                 evidenceImages = new Image[3];
-
                 Sprite chestSprite = Resources.Load<Sprite>("cofre");
                 if (chestSprite == null)
                 {
@@ -305,30 +284,31 @@ namespace CatacumbasWhitemore
                     Image img = chestImgObj.AddComponent<Image>();
                     img.sprite = chestSprite;
                     img.preserveAspect = true;
-                    img.color = new Color(1f, 1f, 1f, 0.2f); // Empezar transparente/apagado
+                    img.color = new Color(1f, 1f, 1f, 0.2f); 
                     evidenceImages[i] = img;
                 }
             }
 
-            // 4. Crear cardPanel si no está asignado
+            // 4. Panel de Cartas (Cofres)
             Debug.Log($"[GameUI DEBUG] Inicializando CardPanel. cardPanel inicial: {(cardPanel != null ? cardPanel.name : "NULL")}");
             if (cardPanel == null)
             {
                 Transform existing = canvas.transform.Find("CardPanel");
                 Debug.Log($"[GameUI DEBUG] Búsqueda de CardPanel existente en canvas: {(existing != null ? "ENCONTRADO" : "NULL")}");
+                
                 if (existing != null)
                 {
                     cardPanel = existing.gameObject;
                     Transform imgTrans = cardPanel.transform.Find("CardImage");
                     cardImage = imgTrans != null ? imgTrans.GetComponent<Image>() : null;
+                    
+                    // Si quedó un botón viejo en la escena, lo destruimos
                     Transform btnTrans = cardPanel.transform.Find("SaveButton");
-                    cardSaveButton = btnTrans != null ? btnTrans.GetComponent<Button>() : null;
-                    Debug.Log($"[GameUI DEBUG] Asignado existente. cardImage: {(cardImage != null ? "VÁLIDO" : "NULL")}, cardSaveButton: {(cardSaveButton != null ? "VÁLIDO" : "NULL")}");
+                    if (btnTrans != null) Destroy(btnTrans.gameObject);
                 }
                 else
                 {
-                    Debug.Log("[GameUI DEBUG] Creando nuevo CardPanel y componentes...");
-                    // Crear Panel de Fondo a pantalla completa
+                    Debug.Log("[GameUI DEBUG] Creando nuevo CardPanel sin botones...");
                     cardPanel = new GameObject("CardPanel");
                     cardPanel.layer = uiLayer;
                     
@@ -339,9 +319,8 @@ namespace CatacumbasWhitemore
                     panelRect.sizeDelta = Vector2.zero;
                     
                     Image panelImg = cardPanel.AddComponent<Image>();
-                    panelImg.color = new Color(0f, 0f, 0f, 0.85f); // Fondo semitransparente oscuro
+                    panelImg.color = new Color(0f, 0f, 0f, 0.85f); 
 
-                    // Crear el contenedor de la Carta (Imagen de la carta)
                     GameObject imgObj = new GameObject("CardImage");
                     imgObj.layer = uiLayer;
                     
@@ -354,54 +333,12 @@ namespace CatacumbasWhitemore
                     imgRect.anchorMin = new Vector2(0.5f, 0.5f);
                     imgRect.anchorMax = new Vector2(0.5f, 0.5f);
                     imgRect.pivot = new Vector2(0.5f, 0.5f);
-                    imgRect.anchoredPosition = new Vector2(0f, 30f);
-                    imgRect.sizeDelta = new Vector2(340f, 410f); // Más compacto para que quepa en pantallas chicas
-
-                    // Crear Botón "Guardar"
-                    GameObject btnObj = new GameObject("SaveButton");
-                    btnObj.layer = uiLayer;
-                    
-                    RectTransform btnRect = btnObj.AddComponent<RectTransform>();
-                    // Emparentar a cardImage para que se desplace con el pergamino
-                    btnRect.SetParent(cardImage.transform, false);
-                    
-                    cardSaveButton = btnObj.AddComponent<Button>();
-                    
-                    Image btnImg = btnObj.AddComponent<Image>();
-                    btnImg.color = new Color(0.2f, 0.6f, 0.2f); // Verde botón
-
-                    btnRect.anchorMin = new Vector2(0.5f, 0f);
-                    btnRect.anchorMax = new Vector2(0.5f, 0f);
-                    btnRect.pivot = new Vector2(0.5f, 0.5f);
-                    btnRect.anchoredPosition = new Vector2(0f, -30f); // Justo abajo del pergamino, visible
-                    btnRect.sizeDelta = new Vector2(140f, 35f); // Botón compacto y estético
-
-                    // Texto del Botón
-                    GameObject btnTextObj = new GameObject("Text");
-                    btnTextObj.layer = uiLayer;
-                    
-                    RectTransform txtRect = btnTextObj.AddComponent<RectTransform>();
-                    txtRect.SetParent(btnObj.transform, false);
-                    
-                    Text btnText = btnTextObj.AddComponent<Text>();
-                    btnText.text = "Guardar";
-                    btnText.font = FindDefaultFont();
-                    btnText.fontSize = 16; // Ajustar fuente al tamaño de botón
-
-
-                    btnText.color = Color.white;
-                    btnText.alignment = TextAnchor.MiddleCenter;
-
-                    txtRect.anchorMin = Vector2.zero;
-                    txtRect.anchorMax = Vector2.one;
-                    txtRect.sizeDelta = Vector2.zero;
-
-                    // Listener del Botón
-                    cardSaveButton.onClick.AddListener(SaveCardClicked);
+                    imgRect.anchoredPosition = new Vector2(0f, 0f); // Centrado perfecto
+                    imgRect.sizeDelta = new Vector2(340f, 410f); 
                 }
             }
 
-            cardPanel.SetActive(false); // Ocultar por defecto
+            cardPanel.SetActive(false); 
 
             // 5. Crear UI de Cansancio (Stamina)
             InitializeStaminaUI(canvas, uiLayer);
@@ -423,33 +360,11 @@ namespace CatacumbasWhitemore
                     imgRect.anchorMin = new Vector2(0.5f, 0.5f);
                     imgRect.anchorMax = new Vector2(0.5f, 0.5f);
                     imgRect.pivot = new Vector2(0.5f, 0.5f);
-                    imgRect.anchoredPosition = new Vector2(0f, 30f);
-                    imgRect.sizeDelta = new Vector2(340f, 410f); // Forzar tamaño compacto en ejecución
-                }
-            }
-
-            if (cardSaveButton != null && cardImage != null)
-            {
-                RectTransform btnRect = cardSaveButton.GetComponent<RectTransform>();
-                if (btnRect != null)
-                {
-                    // Forzar que el botón sea hijo de cardImage para que se mueva con ella
-                    btnRect.SetParent(cardImage.transform, false);
-                    btnRect.anchorMin = new Vector2(0.5f, 0f);
-                    btnRect.anchorMax = new Vector2(0.5f, 0f);
-                    btnRect.pivot = new Vector2(0.5f, 0.5f);
-                    btnRect.anchoredPosition = new Vector2(0f, -30f); // Colocado abajo, visible fuera del pergamino
-                    btnRect.sizeDelta = new Vector2(140f, 35f);
-                }
-
-                Text btnText = cardSaveButton.GetComponentInChildren<Text>();
-                if (btnText != null)
-                {
-                    btnText.fontSize = 16;
+                    imgRect.anchoredPosition = new Vector2(0f, 0f); 
+                    imgRect.sizeDelta = new Vector2(340f, 410f); 
                 }
             }
         }
-
 
         private void InitializeStaminaUI(Canvas canvas, int uiLayer)
         {
@@ -458,109 +373,6 @@ namespace CatacumbasWhitemore
             {
                 Destroy(existing.gameObject);
             }
-
-            GameObject staminaContainerObj = new GameObject("StaminaContainer");
-            staminaContainerObj.layer = uiLayer;
-            RectTransform containerRect = staminaContainerObj.AddComponent<RectTransform>();
-            containerRect.SetParent(canvas.transform, false);
-
-            // Centrado arriba
-            containerRect.anchorMin = new Vector2(0.5f, 1f);
-            containerRect.anchorMax = new Vector2(0.5f, 1f);
-            containerRect.pivot = new Vector2(0.5f, 1f);
-            containerRect.anchoredPosition = new Vector2(0f, -20f); // 20px abajo
-            containerRect.sizeDelta = new Vector2(250f, 35f);
-
-            // Cargar los sprites de forma segura
-            Sprite frameSprite = LoadSpriteFromResources("cansancio 1"); // El marco/borde vacío
-            Sprite fillSprite = LoadSpriteFromResources("cansancio");     // La barra de color original
-
-            // 1. Crear el fondo de color de la barra (detrás de todo, sirve como fondo cuando se vacía)
-            GameObject bgObj = new GameObject("StaminaBackground");
-            bgObj.layer = uiLayer;
-            RectTransform bgRect = bgObj.AddComponent<RectTransform>();
-            bgRect.SetParent(containerRect, false);
-            bgRect.anchorMin = Vector2.zero;
-            bgRect.anchorMax = Vector2.one;
-            // Padding para que la barra de color encaje perfectamente dentro del área transparente de cansancio 1
-            bgRect.offsetMin = new Vector2(16f, 5f);
-            bgRect.offsetMax = new Vector2(-16f, -5f);
-
-            Image bgImg = bgObj.AddComponent<Image>();
-            if (fillSprite != null)
-            {
-                bgImg.sprite = fillSprite;
-                // Color oscuro apagado para simular la barra vacía
-                bgImg.color = new Color(0.2f, 0.2f, 0.2f, 0.8f);
-            }
-            else
-            {
-                bgImg.color = new Color(0.15f, 0.15f, 0.15f, 0.8f);
-            }
-
-            // 2. Crear el Fill de la barra (la parte con el color brillante que disminuye)
-            GameObject fillObj = new GameObject("StaminaBarFill");
-            fillObj.layer = uiLayer;
-            RectTransform fillRect = fillObj.AddComponent<RectTransform>();
-            fillRect.SetParent(bgRect, false);
-            fillRect.anchorMin = Vector2.zero;
-            fillRect.anchorMax = Vector2.one;
-            fillRect.sizeDelta = Vector2.zero; // Cubre exactamente al fondo bgRect
-
-            staminaBarFill = fillObj.AddComponent<Image>();
-            staminaBarFill.type = Image.Type.Filled;
-            staminaBarFill.fillMethod = Image.FillMethod.Horizontal;
-            staminaBarFill.fillOrigin = (int)Image.OriginHorizontal.Left;
-
-            if (fillSprite != null)
-            {
-                staminaBarFill.sprite = fillSprite;
-                staminaBarFill.color = Color.white; // Usar color e iluminación original del asset cansancio
-            }
-            else
-            {
-                // Fallback de color ámbar si no carga la imagen
-                staminaBarFill.color = new Color(0.9f, 0.65f, 0.05f, 1f);
-            }
-
-            // 3. Crear el Marco/Borde encima de todo (StaminaFrame) para que tape los bordes del relleno
-            GameObject frameObj = new GameObject("StaminaFrame");
-            frameObj.layer = uiLayer;
-            RectTransform frameRect = frameObj.AddComponent<RectTransform>();
-            frameRect.SetParent(containerRect, false);
-            frameRect.anchorMin = Vector2.zero;
-            frameRect.anchorMax = Vector2.one;
-            frameRect.offsetMin = Vector2.zero;
-            frameRect.offsetMax = Vector2.zero; // Llena todo el contenedor
-
-            Image frameImg = frameObj.AddComponent<Image>();
-            if (frameSprite != null)
-            {
-                frameImg.sprite = frameSprite;
-                frameImg.color = Color.white;
-            }
-
-            // Añadir un texto que diga "CANSANCIO" encima de la barra
-            GameObject labelObj = new GameObject("StaminaLabel");
-            labelObj.layer = uiLayer;
-            RectTransform labelRect = labelObj.AddComponent<RectTransform>();
-            labelRect.SetParent(containerRect, false);
-            labelRect.anchorMin = new Vector2(0.5f, 1f);
-            labelRect.anchorMax = new Vector2(0.5f, 1f);
-            labelRect.pivot = new Vector2(0.5f, 1f);
-            labelRect.anchoredPosition = new Vector2(0f, 12f);
-            labelRect.sizeDelta = new Vector2(200f, 20f);
-
-            Text labelText = labelObj.AddComponent<Text>();
-            labelText.text = "CANSANCIO";
-            labelText.font = FindDefaultFont();
-            labelText.fontSize = 11;
-            labelText.color = new Color(0.9f, 0.9f, 0.9f, 0.9f);
-            labelText.alignment = TextAnchor.MiddleCenter;
-            
-            var outline = labelObj.AddComponent<Outline>();
-            outline.effectColor = Color.black;
-            outline.effectDistance = new Vector2(1f, -1f);
         }
 
         public void UpdateStaminaUI(float fillAmount)
@@ -592,10 +404,9 @@ namespace CatacumbasWhitemore
 
             dangerVignette = vignetteObj.AddComponent<Image>();
             dangerVignette.sprite = LoadSpriteFromResources("red_smoke_vignette");
-            dangerVignette.color = new Color(1f, 0.1f, 0.1f, 0f); // Rojo, transparente al inicio
-            dangerVignette.raycastTarget = false; // Importante para no bloquear clics
+            dangerVignette.color = new Color(1f, 0.1f, 0.1f, 0f); 
+            dangerVignette.raycastTarget = false; 
 
-            // Colocar detrás del HUD para no tapar los textos
             vignetteObj.transform.SetAsFirstSibling();
         }
 
@@ -603,13 +414,13 @@ namespace CatacumbasWhitemore
         {
             if (dangerVignette != null)
             {
-                // Limitar intensidad entre 0 y 0.85 (para no tapar el centro de la pantalla del todo)
                 float alpha = Mathf.Clamp(intensity, 0f, 0.85f);
                 dangerVignette.color = new Color(1f, 0.1f, 0.1f, alpha);
             }
         }
 
-        private void SaveCardClicked()
+        // --- AHORA ES PÚBLICA PARA QUE EL JUGADOR LA LLAME CON 'R' ---
+        public void SaveEvidence()
         {
             if (LevelManager.Instance != null)
             {
@@ -621,7 +432,6 @@ namespace CatacumbasWhitemore
                 cardPanel.SetActive(false);
             }
 
-            // Avisar al PlayerController que el UI ya no está activo
             var player = FindFirstObjectByType<PlayerController>();
             if (player != null)
             {
@@ -633,11 +443,9 @@ namespace CatacumbasWhitemore
         {
             currentCardIndex = cardIndex;
             
-            // Intentar cargar la carta correspondiente de forma segura (soporta Texture2D como fallback)
             string spriteName = "carta" + cardIndex;
             Sprite cardSprite = LoadSpriteFromResources(spriteName);
             
-            // Log de diagnóstico
             Debug.Log($"[Tesoros] ShowCard invocado - spriteName: {spriteName}, cardSprite: {(cardSprite != null ? cardSprite.name : "NULL")}, cardImage: {(cardImage != null ? "VÁLIDO" : "NULL")}");
 
             if (cardSprite != null && cardImage != null)
@@ -654,7 +462,6 @@ namespace CatacumbasWhitemore
                 cardPanel.SetActive(true);
             }
 
-            // Bloquear la entrada del jugador
             var player = FindFirstObjectByType<PlayerController>();
             if (player != null)
             {
@@ -664,18 +471,15 @@ namespace CatacumbasWhitemore
 
         private Sprite LoadSpriteFromResources(string resourcePath)
         {
-            // 1. Intentar cargar como Sprite único directamente
             Sprite sprite = Resources.Load<Sprite>(resourcePath);
             if (sprite != null) return sprite;
 
-            // 2. Si es tipo "Multiple" (hoja de sprites), intentar cargar todos los sprites y devolver el primero
             Sprite[] sprites = Resources.LoadAll<Sprite>(resourcePath);
             if (sprites != null && sprites.Length > 0)
             {
                 return sprites[0];
             }
 
-            // 3. Si la importación es tipo Textura por defecto, cargar como Texture2D y convertir a Sprite en runtime
             Texture2D texture = Resources.Load<Texture2D>(resourcePath);
             if (texture != null)
             {
@@ -692,7 +496,6 @@ namespace CatacumbasWhitemore
                 return feedbackText.font;
             }
 
-            // Buscar cualquier componente Text en la escena para tomar su fuente
             Text[] allTexts = FindObjectsByType<Text>(FindObjectsSortMode.None);
             foreach (var t in allTexts)
             {
@@ -702,7 +505,6 @@ namespace CatacumbasWhitemore
                 }
             }
 
-            // Fallbacks
             Font arial = Resources.GetBuiltinResource<Font>("Arial.ttf");
             if (arial != null) return arial;
 
@@ -723,11 +525,11 @@ namespace CatacumbasWhitemore
                     if (keyImages[i] == null) continue;
                     if (i < keys)
                     {
-                        keyImages[i].color = Color.white; // Opaco / colorido
+                        keyImages[i].color = Color.white; 
                     }
                     else
                     {
-                        keyImages[i].color = new Color(1f, 1f, 1f, 0.2f); // Semi-transparente
+                        keyImages[i].color = new Color(1f, 1f, 1f, 0.2f); 
                     }
                 }
             }
@@ -747,11 +549,11 @@ namespace CatacumbasWhitemore
                     if (evidenceImages[i] == null) continue;
                     if (i < count)
                     {
-                        evidenceImages[i].color = Color.white; // Opaco / colorido
+                        evidenceImages[i].color = Color.white; 
                     }
                     else
                     {
-                        evidenceImages[i].color = new Color(1f, 1f, 1f, 0.2f); // Semi-transparente
+                        evidenceImages[i].color = new Color(1f, 1f, 1f, 0.2f); 
                     }
                 }
             }
@@ -767,12 +569,10 @@ namespace CatacumbasWhitemore
 
                 if (i < currentLives)
                 {
-                    // Linterna encendida (blanco opaco)
                     lifeLanterns[i].color = Color.white;
                 }
                 else
                 {
-                    // Linterna apagada (opacidad baja)
                     lifeLanterns[i].color = inactiveColor;
                 }
             }
@@ -783,6 +583,36 @@ namespace CatacumbasWhitemore
             if (gameOverPanel != null)
             {
                 gameOverPanel.SetActive(show);
+            }
+
+            bool hudActive = !show;
+
+            Canvas canvas = GetComponentInParent<Canvas>();
+            if (canvas == null) canvas = FindFirstObjectByType<Canvas>();
+
+            if (canvas != null)
+            {
+                Transform livesContainer = canvas.transform.Find("LivesContainer");
+                if (livesContainer != null) livesContainer.gameObject.SetActive(hudActive);
+
+                Transform statusContainer = canvas.transform.Find("StatusContainer");
+                if (statusContainer != null) statusContainer.gameObject.SetActive(hudActive);
+
+                Transform staminaContainer = canvas.transform.Find("StaminaContainer");
+                if (staminaContainer != null) staminaContainer.gameObject.SetActive(hudActive);
+            }
+
+            Transform staminaBarManual = transform.Find("StaminaBarImage");
+            if (staminaBarManual != null) staminaBarManual.gameObject.SetActive(hudActive);
+
+            if (staminaImage != null) staminaImage.gameObject.SetActive(hudActive);
+
+            if (dangerVignette != null) dangerVignette.gameObject.SetActive(hudActive);
+
+            if (show)
+            {
+                ShowIndicator(InteractType.Ninguno, false);
+                if (feedbackText != null) feedbackText.text = "";
             }
         }
 
@@ -803,7 +633,7 @@ namespace CatacumbasWhitemore
         private IEnumerator DisplayMessageCoroutine(string message, float duration)
         {
             feedbackText.text = message;
-            yield return new WaitForSecondsRealtime(duration); // Usar Realtime en caso de pausa del juego
+            yield return new WaitForSecondsRealtime(duration); 
             feedbackText.text = "";
         }
     }
