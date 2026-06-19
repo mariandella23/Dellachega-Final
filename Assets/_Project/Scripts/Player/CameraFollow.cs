@@ -18,6 +18,39 @@ namespace CatacumbasWhitemore
         [Tooltip("Tamaño de la zona muerta en la que el jugador se mueve libremente sin mover la cámara.")]
         public Vector2 deadZoneSize = new Vector2(2f, 2f);
 
+        [Header("Limites de la Cámara")]
+        [Tooltip("Activar para evitar que la cámara muestre áreas oscuras fuera del mapa.")]
+        public bool useBounds = true;
+
+        [Tooltip("Calcular automáticamente los límites en base a los Tilemaps del nivel.")]
+        public bool autoCalculate = true;
+
+        [Tooltip("Límites mínimos de la cámara (si autoCalculate está desactivado).")]
+        public Vector2 minBounds = new Vector2(-15f, -10f);
+
+        [Tooltip("Límites máximos de la cámara (si autoCalculate está desactivado).")]
+        public Vector2 maxBounds = new Vector2(35f, 25f);
+
+        [Header("Ajustes Finos de Límites (Offsets)")]
+        [Tooltip("Margen adicional hacia adentro para el límite izquierdo (X mín). Incrementa este valor para empujar el límite izquierdo hacia la derecha.")]
+        public float boundsOffsetMinX = 0f;
+
+        [Tooltip("Margen adicional hacia adentro para el límite derecho (X máx). Incrementa este valor para empujar el límite derecho hacia la izquierda.")]
+        public float boundsOffsetMaxX = 0f;
+
+        [Tooltip("Margen adicional hacia adentro para el límite inferior (Y mín). Incrementa este valor para empujar el límite inferior hacia arriba.")]
+        public float boundsOffsetMinY = 0f;
+
+        [Tooltip("Margen adicional hacia adentro para el límite superior (Y máx). Incrementa este valor para empujar el límite superior hacia abajo.")]
+        public float boundsOffsetMaxY = 0f;
+
+        // Límites absolutos del mapa (obtenidos del auto-cálculo)
+        private float mapMinX;
+        private float mapMinY;
+        private float mapMaxX;
+        private float mapMaxY;
+        private bool hasCalculatedMapBounds = false;
+
         private void Awake()
         {
             // Solo limpiar componentes de física si este script está en un objeto con Cámara (evita accidentes si se asignó mal)
@@ -113,6 +146,11 @@ namespace CatacumbasWhitemore
                 Debug.Log($"[CameraFollow] Desvinculando al jugador '{target.name}' de la cámara para evitar bucles.");
                 target.SetParent(null);
             }
+
+            if (useBounds && autoCalculate)
+            {
+                CalculateBoundsFromWalls();
+            }
         }
 
         private void LateUpdate()
@@ -151,8 +189,158 @@ namespace CatacumbasWhitemore
             
             // Mantener el eje Z de la cámara
             smoothedPosition.z = offset.z;
+
+            // Aplicar límites para evitar mostrar áreas oscuras fuera del mapa
+            if (useBounds)
+            {
+                if (autoCalculate)
+                {
+                    ActualizarLimitesCamara();
+                }
+                smoothedPosition.x = Mathf.Clamp(smoothedPosition.x, minBounds.x, maxBounds.x);
+                smoothedPosition.y = Mathf.Clamp(smoothedPosition.y, minBounds.y, maxBounds.y);
+            }
             
             transform.position = smoothedPosition;
+        }
+
+        [ContextMenu("Calcular Límites Desde Muros")]
+        public void CalculateBoundsFromWalls()
+        {
+            var allColliders = FindObjectsByType<Collider2D>(FindObjectsSortMode.None);
+            if (allColliders == null || allColliders.Length == 0)
+            {
+                CalculateBoundsFromTilemaps();
+                return;
+            }
+
+            mapMinX = float.MaxValue;
+            mapMinY = float.MaxValue;
+            mapMaxX = float.MinValue;
+            mapMaxY = float.MinValue;
+            bool foundWall = false;
+
+            foreach (var col in allColliders)
+            {
+                if (col.isTrigger) continue;
+                if (col.transform == transform) continue;
+
+                string objName = col.gameObject.name.ToLower();
+
+                // Ignorar jugadores, enemigos y cámaras
+                if (objName.Contains("player") || objName.Contains("enemy") || objName.Contains("edmund") || objName.Contains("camera"))
+                    continue;
+
+                bool isWall = false;
+
+                // 1. Si el nombre del objeto contiene palabras clave de muros/colisión
+                if (objName.Contains("wall") || objName.Contains("muro") || objName.Contains("colision") || objName.Contains("collision"))
+                {
+                    isWall = true;
+                }
+                // 2. Si tiene el helper de colisión de muro
+                else if (col.GetComponent<MuroColisionHelper>() != null)
+                {
+                    isWall = true;
+                }
+                // 3. Si el padre contiene palabras clave de muros/colisión
+                else if (col.transform.parent != null)
+                {
+                    string parentName = col.transform.parent.name.ToLower();
+                    if (parentName.Contains("wall") || parentName.Contains("muro") || parentName.Contains("colision") || parentName.Contains("collision"))
+                    {
+                        isWall = true;
+                    }
+                }
+
+                if (isWall)
+                {
+                    Bounds bounds = col.bounds;
+                    mapMinX = Mathf.Min(mapMinX, bounds.min.x);
+                    mapMinY = Mathf.Min(mapMinY, bounds.min.y);
+                    mapMaxX = Mathf.Max(mapMaxX, bounds.max.x);
+                    mapMaxY = Mathf.Max(mapMaxY, bounds.max.y);
+                    foundWall = true;
+                }
+            }
+
+            if (foundWall)
+            {
+                hasCalculatedMapBounds = true;
+                ActualizarLimitesCamara();
+                Debug.Log($"[CameraFollow] Límites de cámara autocalculados en base a colisiones de muros: Min({mapMinX}, {mapMinY}) Max({mapMaxX}, {mapMaxY})");
+            }
+            else
+            {
+                Debug.LogWarning("[CameraFollow] No se encontraron colisionadores de muros activos en la escena. Usando Tilemaps como fallback...");
+                CalculateBoundsFromTilemaps();
+            }
+        }
+
+        private void CalculateBoundsFromTilemaps()
+        {
+            var tilemaps = FindObjectsByType<UnityEngine.Tilemaps.Tilemap>(FindObjectsSortMode.None);
+            if (tilemaps == null || tilemaps.Length == 0)
+            {
+                return;
+            }
+
+            mapMinX = float.MaxValue;
+            mapMinY = float.MaxValue;
+            mapMaxX = float.MinValue;
+            mapMaxY = float.MinValue;
+            bool foundTilemap = false;
+
+            foreach (var tilemap in tilemaps)
+            {
+                if (tilemap.name.ToLower().Contains("debug")) continue;
+
+                tilemap.CompressBounds();
+                Bounds bounds = tilemap.localBounds;
+                Vector3 minWorld = tilemap.transform.TransformPoint(bounds.min);
+                Vector3 maxWorld = tilemap.transform.TransformPoint(bounds.max);
+
+                mapMinX = Mathf.Min(mapMinX, minWorld.x);
+                mapMinY = Mathf.Min(mapMinY, minWorld.y);
+                mapMaxX = Mathf.Max(mapMaxX, maxWorld.x);
+                mapMaxY = Mathf.Max(mapMaxY, maxWorld.y);
+                foundTilemap = true;
+            }
+
+            if (foundTilemap)
+            {
+                hasCalculatedMapBounds = true;
+                ActualizarLimitesCamara();
+                Debug.Log($"[CameraFollow] Límites del mapa autocalculados: Min({mapMinX}, {mapMinY}) Max({mapMaxX}, {mapMaxY})");
+            }
+        }
+
+        private void ActualizarLimitesCamara()
+        {
+            if (!hasCalculatedMapBounds) return;
+
+            Camera cam = GetComponent<Camera>();
+            if (cam == null) return;
+
+            float camHeight = cam.orthographicSize;
+            float camWidth = camHeight * cam.aspect;
+
+            minBounds.x = mapMinX + camWidth + boundsOffsetMinX;
+            maxBounds.x = mapMaxX - camWidth - boundsOffsetMaxX;
+            minBounds.y = mapMinY + camHeight + boundsOffsetMinY;
+            maxBounds.y = mapMaxY - camHeight - boundsOffsetMaxY;
+
+            // Si el mapa es más pequeño que el tamaño de pantalla de la cámara, centrarla en esa dimensión
+            if (minBounds.x > maxBounds.x)
+            {
+                float centerX = (mapMinX + mapMaxX) / 2f;
+                minBounds.x = maxBounds.x = centerX;
+            }
+            if (minBounds.y > maxBounds.y)
+            {
+                float centerY = (mapMinY + mapMaxY) / 2f;
+                minBounds.y = maxBounds.y = centerY;
+            }
         }
 
         private void FindPlayerTarget()

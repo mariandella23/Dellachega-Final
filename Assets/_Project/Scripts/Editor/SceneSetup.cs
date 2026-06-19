@@ -380,7 +380,7 @@ namespace CatacumbasWhitemore.Editor
             patrol.speed = 2f;
 
             // 10. Actualizar referencias de LevelManager
-            LevelManager levelManager = Object.FindObjectOfType<LevelManager>();
+            LevelManager levelManager = Object.FindFirstObjectByType<LevelManager>();
             if (levelManager != null)
             {
                 SerializedObject so = new SerializedObject(levelManager);

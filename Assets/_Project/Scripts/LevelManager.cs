@@ -30,9 +30,7 @@ namespace CatacumbasWhitemore
         [SerializeField] private float invulnerabilityDuration = 2.0f;
         private float invulnerabilityEndTime = 0f;
 
-        // Estado de recolección de llaves
-        private bool hasPrisonerKey = false;
-        private bool hasGuardianKey = false;
+
 
         // Llaves y Evidencias de Tesoro
         private int treasureKeys = 0;
@@ -163,7 +161,6 @@ namespace CatacumbasWhitemore
             totalKeysCollected++;
             if (keyType == KeyType.PrisonerKey)
             {
-                hasPrisonerKey = true;
                 Debug.Log("¡Llave del Prisionero recolectada!");
                 if (GameUI.Instance != null)
                 {
@@ -172,7 +169,6 @@ namespace CatacumbasWhitemore
             }
             else if (keyType == KeyType.GuardianKey)
             {
-                hasGuardianKey = true;
                 Debug.Log("¡Llave del Guardián recolectada!");
                 if (GameUI.Instance != null)
                 {
@@ -287,14 +283,14 @@ namespace CatacumbasWhitemore
         {
             Debug.Log("¡Felicidades, ganaste!");
             
-            // Cargar escena de Victoria de manera segura
-            if (Application.CanStreamedLevelBeLoaded("Victoria"))
+            // Cargar escena de Final de manera segura
+            if (Application.CanStreamedLevelBeLoaded("Final"))
             {
-                SceneManager.LoadScene("Victoria");
+                SceneManager.LoadScene("Final");
             }
             else
             {
-                Debug.LogWarning("Escena 'Victoria' no está en Build Settings. Ejecutando fallback de victoria en pantalla.");
+                Debug.LogWarning("Escena 'Final' no está en Build Settings. Ejecutando fallback de victoria en pantalla.");
                 if (GameUI.Instance != null)
                 {
                     GameUI.Instance.ShowFeedbackMessage("¡Felicidades! Lograste abrir la reja y escapar.", 6f);
@@ -315,7 +311,7 @@ namespace CatacumbasWhitemore
             var globalLight = GameObject.Find("Global Light 2D")?.GetComponent<UnityEngine.Rendering.Universal.Light2D>();
             if (globalLight == null)
             {
-                var allLights = FindObjectsOfType<UnityEngine.Rendering.Universal.Light2D>();
+                var allLights = FindObjectsByType<UnityEngine.Rendering.Universal.Light2D>(FindObjectsSortMode.None);
                 foreach (var l in allLights)
                 {
                     if (l != null && l.lightType == UnityEngine.Rendering.Universal.Light2D.LightType.Global)

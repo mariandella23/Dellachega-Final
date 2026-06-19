@@ -175,7 +175,7 @@ namespace CatacumbasWhitemore.Editor
             }
 
             // 4. Buscar TODOS los CameraFollow en la escena
-            CameraFollow[] allFollows = Object.FindObjectsOfType<CameraFollow>();
+            CameraFollow[] allFollows = Object.FindObjectsByType<CameraFollow>(FindObjectsSortMode.None);
             Debug.Log($"[CameraFollow] Encontrados {allFollows.Length} scripts en la escena:");
             foreach (var f in allFollows)
             {

@@ -3,8 +3,30 @@ using UnityEditor;
 
 [CustomEditor(typeof(CreadorColisionesRuntime))]
 [CanEditMultipleObjects]
+[InitializeOnLoad]
 public class CreadorColisionesRuntimeEditor : Editor
 {
+    static CreadorColisionesRuntimeEditor()
+    {
+        EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
+    }
+
+    private static void OnPlayModeStateChanged(PlayModeStateChange state)
+    {
+        if (state == PlayModeStateChange.ExitingEditMode)
+        {
+            var creadores = Object.FindObjectsByType<CreadorColisionesRuntime>(FindObjectsSortMode.None);
+            foreach (var creador in creadores)
+            {
+                if (creador != null)
+                {
+                    creador.GuardarMuros();
+                    Debug.Log($"[AutoSave] Muros de '{creador.name}' guardados automáticamente a JSON antes de Play Mode.");
+                }
+            }
+        }
+    }
+
     public override void OnInspectorGUI()
     {
         // Dibuja los campos por defecto del script (como Nombre Archivo)

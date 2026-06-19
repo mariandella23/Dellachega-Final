@@ -12,9 +12,18 @@ public class CreadorColisionesRuntime : MonoBehaviour
     [System.Serializable]
     public class MuroData
     {
+        // Compatibilidad antigua
         public Vector2 posicion;
         public Vector2 tamano;
         public float rotacion;
+
+        // Nuevos campos locales
+        public bool usaDatosLocales;
+        public Vector2 localPosicion;
+        public Vector2 localScale;
+        public float localRotacion;
+        public Vector2 colSize;
+        public Vector2 colOffset;
     }
 
     [System.Serializable]
@@ -186,22 +195,44 @@ public class CreadorColisionesRuntime : MonoBehaviour
         // Evitar crear muros invisibles extremadamente pequeños
         if (tamano.x < 0.05f || tamano.y < 0.05f) return;
 
-        InstanciarMuroFisico(centro, tamano);
+        InstanciarMuroFisicoMundial(centro, tamano);
     }
 
-    void InstanciarMuroFisico(Vector2 posicion, Vector2 tamano, float rotacion = 0f)
+    public void InstanciarMuroFisico(Vector2 posicion, Vector2 tamano, float rotacion = 0f)
+    {
+        InstanciarMuroFisicoMundial(posicion, tamano, rotacion);
+    }
+
+    void InstanciarMuroFisicoLocal(Vector2 localPosicion, Vector2 localScale, float localRotacion, Vector2 colSize, Vector2 colOffset)
     {
         GameObject nuevoMuro = new GameObject("Muro_Invisible_Interno");
         nuevoMuro.transform.parent = this.transform;
+        nuevoMuro.transform.localPosition = localPosicion;
+        nuevoMuro.transform.localScale = new Vector3(localScale.x, localScale.y, 1f);
+        nuevoMuro.transform.localRotation = Quaternion.Euler(0f, 0f, localRotacion);
+
+        BoxCollider2D collider = nuevoMuro.AddComponent<BoxCollider2D>();
+        collider.size = colSize;
+        collider.offset = colOffset;
+
+        nuevoMuro.AddComponent<MuroColisionHelper>();
+        murosCreados.Add(nuevoMuro);
+    }
+
+    void InstanciarMuroFisicoMundial(Vector2 posicion, Vector2 tamano, float rotacion = 0f)
+    {
+        GameObject nuevoMuro = new GameObject("Muro_Invisible_Interno");
         nuevoMuro.transform.position = posicion;
         nuevoMuro.transform.rotation = Quaternion.Euler(0f, 0f, rotacion);
+        nuevoMuro.transform.localScale = Vector3.one;
+
+        nuevoMuro.transform.SetParent(this.transform, true);
 
         BoxCollider2D collider = nuevoMuro.AddComponent<BoxCollider2D>();
         collider.size = tamano;
+        collider.offset = Vector2.zero;
 
-        // Añadir el script de ayuda para dibujado y selección en escena
         nuevoMuro.AddComponent<MuroColisionHelper>();
-
         murosCreados.Add(nuevoMuro);
     }
 
@@ -268,10 +299,19 @@ public class CreadorColisionesRuntime : MonoBehaviour
                 if (col != null)
                 {
                     MuroData data = new MuroData();
+                    // Compatibilidad antigua
                     data.posicion = hijo.position;
-                    // Multiplicar el tamaño del collider por la escala del objeto para obtener el tamaño real
                     data.tamano = col.size * (Vector2)hijo.localScale;
                     data.rotacion = hijo.eulerAngles.z;
+
+                    // Nuevos campos locales
+                    data.usaDatosLocales = true;
+                    data.localPosicion = hijo.localPosition;
+                    data.localScale = hijo.localScale;
+                    data.localRotacion = hijo.localRotation.eulerAngles.z;
+                    data.colSize = col.size;
+                    data.colOffset = col.offset;
+
                     lista.muros.Add(data);
                 }
             }
@@ -334,7 +374,14 @@ public class CreadorColisionesRuntime : MonoBehaviour
             {
                 foreach (var data in lista.muros)
                 {
-                    InstanciarMuroFisico(data.posicion, data.tamano, data.rotacion);
+                    if (data.usaDatosLocales)
+                    {
+                        InstanciarMuroFisicoLocal(data.localPosicion, data.localScale, data.localRotacion, data.colSize, data.colOffset);
+                    }
+                    else
+                    {
+                        InstanciarMuroFisicoMundial(data.posicion, data.tamano, data.rotacion);
+                    }
                 }
                 Debug.Log("CreadorColisionesRuntime: Cargadas " + lista.muros.Count + " paredes interiores invisibles.");
             }

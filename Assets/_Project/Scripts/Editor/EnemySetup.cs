@@ -113,7 +113,9 @@ namespace CatacumbasWhitemore.Editor
                 metadataList.Add(meta);
             }
 
+#pragma warning disable 618
             importer.spritesheet = metadataList.ToArray();
+#pragma warning restore 618
             
             EditorUtility.SetDirty(importer);
             importer.SaveAndReimport();
@@ -352,7 +354,7 @@ namespace CatacumbasWhitemore.Editor
             GameUI gameUI = canvasObj.AddComponent<GameUI>();
 
             // Asegurar que exista el EventSystem en la escena
-            if (Object.FindObjectOfType<UnityEngine.EventSystems.EventSystem>() == null)
+            if (Object.FindFirstObjectByType<UnityEngine.EventSystems.EventSystem>() == null)
             {
                 GameObject esObj = new GameObject("EventSystem");
                 esObj.AddComponent<UnityEngine.EventSystems.EventSystem>();
@@ -438,7 +440,7 @@ namespace CatacumbasWhitemore.Editor
             btnText.color = Color.white;
 
             // Asociar evento OnClick del botón con LevelManager.RestartLevel
-            LevelManager levelManager = Object.FindObjectOfType<LevelManager>();
+            LevelManager levelManager = Object.FindFirstObjectByType<LevelManager>();
             if (levelManager != null)
             {
                 UnityEditor.Events.UnityEventTools.AddPersistentListener(btn.onClick, levelManager.RestartLevel);

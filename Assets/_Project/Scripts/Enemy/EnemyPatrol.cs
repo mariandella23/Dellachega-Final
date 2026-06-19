@@ -23,6 +23,7 @@ namespace CatacumbasWhitemore
         public float speed = 2.0f;
 
         private int currentPatrolIndex = 0;
+        private bool patrolForward = true;
         private Vector2[] patrolWaypoints = new Vector2[]
         {
             new Vector2(9f, 7f),    // Spawn area / Center
@@ -83,6 +84,9 @@ namespace CatacumbasWhitemore
         private float nextAttackTime;
         private string currentAnimState;
 
+        private bool isChasing = false;
+        private bool wasChasingLastFrame = false;
+
         // Variables de física, spawning y merodeo
         private Rigidbody2D rb;
         private Collider2D enemyCollider;
@@ -100,20 +104,14 @@ namespace CatacumbasWhitemore
         private GameObject enemyAuraObj;
         private Vector2[] directions;
 
-        // Detección física de atascos y contacto con paredes
         private Vector2 collisionNormal = Vector2.zero;
         private bool isCollidingWithWall = false;
-        private float physicsStuckTimer = 0f;
-        private float physicsStuckCheckTimer = 0f;
-        private Vector2 physicsLastPosition;
-        private bool isPhysicsStuck = false;
-        private Vector2 stuckMoveOffset = Vector2.zero;
-        private float stuckResolveTimer = 0f;
 
         // Variables de navegación A*
         private List<Vector2> currentPath;
         private int currentPathIndex;
         private float pathUpdateTimer = 0f;
+        private LineRenderer pathLineRenderer;
 
 
         private void Awake()
@@ -170,6 +168,12 @@ namespace CatacumbasWhitemore
             if (enemyCollider != null)
             {
                 enemyCollider.isTrigger = false;
+                
+                // Asignar material sin fricción para evitar trabarse en las esquinas
+                PhysicsMaterial2D frictionless = new PhysicsMaterial2D("EnemyFrictionless");
+                frictionless.friction = 0f;
+                frictionless.bounciness = 0f;
+                enemyCollider.sharedMaterial = frictionless;
             }
 
             spriteRenderer = GetComponent<SpriteRenderer>();
@@ -187,6 +191,13 @@ namespace CatacumbasWhitemore
             ApplyDifficultySettings();
             SetupEnemyAuraLight();
 
+            // Inicializar y configurar el LineRenderer para el recorrido
+            pathLineRenderer = GetComponent<LineRenderer>();
+            if (pathLineRenderer != null)
+            {
+                pathLineRenderer.positionCount = 0;
+            }
+
             // Encontrar al jugador
             GameObject playerObj = GameObject.Find("EdmundGrey");
             if (playerObj == null) playerObj = GameObject.Find("Player");
@@ -194,6 +205,8 @@ namespace CatacumbasWhitemore
             {
                 playerTransform = playerObj.transform;
             }
+
+            CargarRutaPatrullaDesdeJson();
 
             // Iniciar retraso de 5 segundos solo si ya se recogió al menos una llave
             if (LevelManager.Instance != null && LevelManager.Instance.TotalKeysCollected >= 1)
@@ -214,6 +227,7 @@ namespace CatacumbasWhitemore
             if (isDelayed)
             {
                 ChangeAnimationState("Enemy_Idle");
+                if (GameUI.Instance != null) GameUI.Instance.UpdateDangerVignette(0f);
                 return;
             }
 
@@ -221,12 +235,14 @@ namespace CatacumbasWhitemore
             {
                 ChangeAnimationState("Enemy_Walk");
                 if (spriteRenderer != null) spriteRenderer.flipX = false;
+                if (GameUI.Instance != null) GameUI.Instance.UpdateDangerVignette(0f);
                 return;
             }
 
             if (playerTransform == null)
             {
                 Wander();
+                if (GameUI.Instance != null) GameUI.Instance.UpdateDangerVignette(0f);
                 return;
             }
 
@@ -234,6 +250,7 @@ namespace CatacumbasWhitemore
             if (player != null && player.IsHiding)
             {
                 Wander();
+                if (GameUI.Instance != null) GameUI.Instance.UpdateDangerVignette(0f);
                 return;
             }
 
@@ -248,6 +265,40 @@ namespace CatacumbasWhitemore
             else
             {
                 ChangeAnimationState("Enemy_Walk");
+            }
+
+            // Actualizar la intensidad del peligro (efecto humo rojo) en base a la distancia
+            float maxDangerDistance = detectionRange + 2.5f; // Comienza a verse un poco antes de entrar en rango de detección
+            float minDangerDistance = attackRange;
+
+            if (distance <= maxDangerDistance)
+            {
+                float t = (maxDangerDistance - distance) / (maxDangerDistance - minDangerDistance);
+                float dangerIntensity = Mathf.Clamp01(t);
+                if (GameUI.Instance != null)
+                {
+                    GameUI.Instance.UpdateDangerVignette(dangerIntensity);
+                }
+            }
+            else
+            {
+                if (GameUI.Instance != null)
+                {
+                    GameUI.Instance.UpdateDangerVignette(0f);
+                }
+            }
+        }
+
+        private void LateUpdate()
+        {
+            DibujarLineaRuta();
+        }
+
+        private void DibujarLineaRuta()
+        {
+            if (pathLineRenderer != null)
+            {
+                pathLineRenderer.positionCount = 0;
             }
         }
 
@@ -341,8 +392,8 @@ namespace CatacumbasWhitemore
                 interest[i] = Mathf.Max(0f, dot);
             }
 
-            // 2. Escanear obstáculos a una distancia de seguridad amplia (3.0 unidades)
-            float detectionRadius = 3.0f;
+            // 2. Escanear obstáculos a una distancia de seguridad reducida para pasillos estrechos
+            float detectionRadius = 1.2f;
             Collider2D[] obstacles = Physics2D.OverlapCircleAll(currentPos, detectionRadius);
 
             Vector2 escapeVector = Vector2.zero;
@@ -382,8 +433,8 @@ namespace CatacumbasWhitemore
                     distance = 0.05f;
                 }
 
-                // Colchón de seguridad: si está muy cerca de una pared (menos de 1.1 unidades), empujar activamente
-                float safetyMargin = 1.1f;
+                // Colchón de seguridad: si está muy cerca de una pared (menos de 0.55 unidades), empujar activamente
+                float safetyMargin = 0.55f;
                 if (distance < safetyMargin)
                 {
                     Vector2 pushDir = -obstacleVec.normalized;
@@ -468,57 +519,100 @@ namespace CatacumbasWhitemore
                 currentSpeed = speed;
                 shouldMove = true;
             }
-            else if (playerTransform != null)
+            else
             {
-                PlayerController player = playerTransform.GetComponent<PlayerController>();
-                bool isPlayerHiding = player != null && player.IsHiding;
-
-                if (!isPlayerHiding)
+                // Comprobar si el jugador está en rango de detección y no escondido
+                bool playerDetectable = false;
+                if (playerTransform != null)
                 {
-                    float distToPlayer = Vector2.Distance(transform.position, playerTransform.position);
-                    bool canDetectPlayer = distToPlayer <= detectionRange;
-
-                    if (canDetectPlayer)
+                    PlayerController player = playerTransform.GetComponent<PlayerController>();
+                    if (player != null && !player.IsHiding)
                     {
-                        // ESTADO: Persecución (Chase)
-                        pathUpdateTimer += Time.fixedDeltaTime;
-                        if (pathUpdateTimer >= 0.25f || currentPath == null || currentPath.Count == 0)
+                        float distToPlayer = Vector2.Distance(transform.position, playerTransform.position);
+                        if (distToPlayer <= detectionRange)
                         {
-                            pathUpdateTimer = 0f;
-                            currentPath = Pathfinding2D.FindPath(transform.position, playerTransform.position);
-                            currentPathIndex = 0;
+                            playerDetectable = true;
                         }
+                    }
+                }
 
-                        if (currentPath != null && currentPathIndex < currentPath.Count)
+                if (playerDetectable)
+                {
+                    // ESTADO: Persecución (Chase)
+                    isChasing = true;
+                    if (!wasChasingLastFrame)
+                    {
+                        currentPath = null; // Forzar recalculación al empezar a perseguir
+                    }
+                    currentSpeed = chaseSpeed;
+
+                    pathUpdateTimer += Time.fixedDeltaTime;
+                    if (pathUpdateTimer >= 0.25f || currentPath == null || currentPath.Count == 0)
+                    {
+                        pathUpdateTimer = 0f;
+                        currentPath = Pathfinding2D.FindPath(transform.position, playerTransform.position);
+                        currentPathIndex = 0;
+                    }
+
+                    if (currentPath != null && currentPathIndex < currentPath.Count)
+                    {
+                        moveTarget = currentPath[currentPathIndex];
+                        if (Vector2.Distance(transform.position, moveTarget) < 0.4f)
                         {
-                            moveTarget = currentPath[currentPathIndex];
-                            if (Vector2.Distance(transform.position, moveTarget) < 0.4f)
+                            currentPathIndex++;
+                            if (currentPathIndex < currentPath.Count)
                             {
-                                currentPathIndex++;
-                                if (currentPathIndex < currentPath.Count)
-                                {
-                                    moveTarget = currentPath[currentPathIndex];
-                                }
+                                moveTarget = currentPath[currentPathIndex];
                             }
-                            currentSpeed = chaseSpeed;
-                            shouldMove = true;
                         }
-                        else
-                        {
-                            moveTarget = playerTransform.position;
-                            currentSpeed = chaseSpeed;
-                            shouldMove = true;
-                        }
+                        shouldMove = true;
                     }
                     else
                     {
-                        // ESTADO: Patrulla (Patrol)
+                        moveTarget = playerTransform.position;
+                        shouldMove = true;
+                    }
+                }
+                else
+                {
+                    // ESTADO: Patrulla (Patrol) - Sigue únicamente la ruta cargada
+                    isChasing = false;
+                    if (wasChasingLastFrame)
+                    {
+                        currentPath = null; // Forzar recalculación al volver a patrulla
+                    }
+                    currentSpeed = speed;
+
+                    if (patrolWaypoints != null && patrolWaypoints.Length > 0)
+                    {
                         Vector2 currentWaypoint = patrolWaypoints[currentPatrolIndex];
-                        if (Vector2.Distance(transform.position, currentWaypoint) < 0.6f)
+                        
+                        bool reachedWaypoint = Vector2.Distance(transform.position, currentWaypoint) < 0.6f;
+                        bool pathFinished = (currentPath != null && currentPath.Count > 0 && currentPathIndex >= currentPath.Count);
+
+                        if (reachedWaypoint || pathFinished)
                         {
-                            currentPatrolIndex = (currentPatrolIndex + 1) % patrolWaypoints.Length;
+                            if (patrolForward)
+                            {
+                                currentPatrolIndex++;
+                                if (currentPatrolIndex >= patrolWaypoints.Length)
+                                {
+                                    patrolForward = false;
+                                    currentPatrolIndex = Mathf.Max(0, patrolWaypoints.Length - 2);
+                                }
+                            }
+                            else
+                            {
+                                currentPatrolIndex--;
+                                if (currentPatrolIndex < 0)
+                                {
+                                    patrolForward = true;
+                                    currentPatrolIndex = Mathf.Min(patrolWaypoints.Length - 1, 1);
+                                }
+                            }
+
                             currentWaypoint = patrolWaypoints[currentPatrolIndex];
-                            currentPath = null; // Forzar recalculación de camino
+                            currentPath = null; // Forzar recalculación de camino al cambiar de waypoint
                         }
 
                         pathUpdateTimer += Time.fixedDeltaTime;
@@ -540,56 +634,16 @@ namespace CatacumbasWhitemore
                                     moveTarget = currentPath[currentPathIndex];
                                 }
                             }
-                            currentSpeed = speed;
                             shouldMove = true;
                         }
                         else
                         {
                             moveTarget = currentWaypoint;
-                            currentSpeed = speed;
                             shouldMove = true;
                         }
                     }
                 }
-                else
-                {
-                    // Si el jugador está escondido, merodear (wander)
-                    pathUpdateTimer += Time.fixedDeltaTime;
-                    if (pathUpdateTimer >= 0.25f || currentPath == null || currentPath.Count == 0)
-                    {
-                        pathUpdateTimer = 0f;
-                        currentPath = Pathfinding2D.FindPath(transform.position, wanderTarget);
-                        currentPathIndex = 0;
-                    }
-
-                    if (currentPath != null && currentPathIndex < currentPath.Count)
-                    {
-                        moveTarget = currentPath[currentPathIndex];
-                        if (Vector2.Distance(transform.position, moveTarget) < 0.4f)
-                        {
-                            currentPathIndex++;
-                            if (currentPathIndex < currentPath.Count)
-                            {
-                                moveTarget = currentPath[currentPathIndex];
-                            }
-                        }
-                        currentSpeed = speed;
-                        shouldMove = true;
-                    }
-                    else
-                    {
-                        moveTarget = wanderTarget;
-                        currentSpeed = speed;
-                        shouldMove = true;
-                    }
-                }
-            }
-            else
-            {
-                // Wander por defecto si no hay jugador
-                moveTarget = wanderTarget;
-                currentSpeed = speed;
-                shouldMove = true;
+                wasChasingLastFrame = isChasing;
             }
 
             if (shouldMove && rb != null)
@@ -845,12 +899,24 @@ namespace CatacumbasWhitemore
 
         private void UpdateSpeedMultiplier()
         {
+            if (playerTransform != null)
+            {
+                PlayerController player = playerTransform.GetComponent<PlayerController>();
+                if (player != null)
+                {
+                    // La velocidad normal (patrulla) es igual a la del jugador corriendo
+                    speed = player.RunSpeed;
+                    // La velocidad de persecución es ligeramente superior
+                    chaseSpeed = player.RunSpeed + 0.4f;
+                    return;
+                }
+            }
+
             if (LevelManager.Instance != null)
             {
                 int keys = LevelManager.Instance.TotalKeysCollected;
-                // Aumentamos 0.5 a la velocidad base de merodeo y 0.7 a la de persecución por cada llave de tesoro obtenida.
-                speed = baseSpeed + (keys * 0.5f);
-                chaseSpeed = baseChaseSpeed + (keys * 0.7f);
+                speed = baseSpeed + (keys * 0.3f);
+                chaseSpeed = baseChaseSpeed + (keys * 0.5f);
             }
             else
             {
@@ -956,6 +1022,64 @@ namespace CatacumbasWhitemore
             }
         }
 
+        public void CargarRutaPatrullaDesdeJson()
+        {
+            string nombreSinExtension = "ruta_enemigo";
+            string json = "";
+
+#if UNITY_EDITOR
+            string dirResources = System.IO.Path.Combine(Application.dataPath, "Resources");
+            string path = System.IO.Path.Combine(dirResources, "ruta_enemigo.json");
+            if (System.IO.File.Exists(path))
+            {
+                json = System.IO.File.ReadAllText(path);
+            }
+#else
+            TextAsset textAsset = Resources.Load<TextAsset>(nombreSinExtension);
+            if (textAsset != null)
+            {
+                json = textAsset.text;
+            }
+#endif
+
+            if (!string.IsNullOrEmpty(json))
+            {
+                CreadorRutaEnemigoRuntime.RutaData data = JsonUtility.FromJson<CreadorRutaEnemigoRuntime.RutaData>(json);
+                if (data != null && data.puntos != null && data.puntos.Count > 0)
+                {
+                    patrolWaypoints = data.puntos.ToArray();
+                    currentPatrolIndex = 0;
+                    patrolForward = true;
+                    currentPath = null;
+                    Debug.Log($"[EnemyPatrol] Cargada ruta dibujada a mano con {patrolWaypoints.Length} waypoints.");
+                    return;
+                }
+            }
+
+            EstablecerRutaPatrullaPorDefecto();
+        }
+
+        private void EstablecerRutaPatrullaPorDefecto()
+        {
+            patrolWaypoints = new Vector2[]
+            {
+                new Vector2(9f, 7f),
+                new Vector2(18f, 7f),
+                new Vector2(18f, 13f),
+                new Vector2(13f, 11f),
+                new Vector2(10f, 13f),
+                new Vector2(1f, 13f),
+                new Vector2(3f, 10f),
+                new Vector2(1f, 7f),
+                new Vector2(1f, 5f),
+                new Vector2(9f, 5f),
+                new Vector2(9f, 1f),
+                new Vector2(18f, 1f),
+                new Vector2(18f, 5f),
+                new Vector2(13f, 5f)
+            };
+        }
+
         // Clase auxiliar interna para el pathfinding A*
         private class Pathfinding2D
         {
@@ -974,6 +1098,71 @@ namespace CatacumbasWhitemore
                 float cellSize = 0.6f;
                 Vector2 gridStart = RoundToGrid(start, cellSize);
                 Vector2 gridTarget = RoundToGrid(target, cellSize);
+
+                // Si la posición de inicio está bloqueada, buscar la celda libre más cercana
+                if (IsPointBlocked(gridStart))
+                {
+                    Vector2 bestAlternate = gridStart;
+                    float minDistance = float.MaxValue;
+                    bool alternateFound = false;
+
+                    for (int x = -2; x <= 2; x++)
+                    {
+                        for (int y = -2; y <= 2; y++)
+                        {
+                            if (x == 0 && y == 0) continue;
+                            Vector2 alternate = gridStart + new Vector2(x * cellSize, y * cellSize);
+                            if (!IsPointBlocked(alternate))
+                            {
+                                float dist = Vector2.Distance(alternate, start);
+                                if (dist < minDistance)
+                                {
+                                    minDistance = dist;
+                                    bestAlternate = alternate;
+                                    alternateFound = true;
+                                }
+                            }
+                        }
+                    }
+
+                    if (alternateFound)
+                    {
+                        gridStart = bestAlternate;
+                    }
+                }
+
+                // Si el destino final está bloqueado por un muro, buscar la celda libre más cercana
+                if (IsPointBlocked(gridTarget))
+                {
+                    Vector2 bestAlternate = gridTarget;
+                    float minDistance = float.MaxValue;
+                    bool alternateFound = false;
+
+                    // Buscar en un radio de hasta 3 celdas (1.8 unidades)
+                    for (int x = -3; x <= 3; x++)
+                    {
+                        for (int y = -3; y <= 3; y++)
+                        {
+                            if (x == 0 && y == 0) continue;
+                            Vector2 alternate = gridTarget + new Vector2(x * cellSize, y * cellSize);
+                            if (!IsPointBlocked(alternate))
+                            {
+                                float dist = Vector2.Distance(alternate, target);
+                                if (dist < minDistance)
+                                {
+                                    minDistance = dist;
+                                    bestAlternate = alternate;
+                                    alternateFound = true;
+                                }
+                            }
+                        }
+                    }
+
+                    if (alternateFound)
+                    {
+                        gridTarget = bestAlternate;
+                    }
+                }
 
                 List<Node> openSet = new List<Node>();
                 HashSet<Vector2> closedSet = new HashSet<Vector2>();
@@ -1077,5 +1266,13 @@ namespace CatacumbasWhitemore
                 return path;
             }
         }
+
+#if UNITY_EDITOR
+        private void OnDrawGizmosSelected()
+        {
+            Gizmos.color = Color.red;
+            Gizmos.DrawWireSphere(transform.position, detectionRange);
+        }
+#endif
     }
 }

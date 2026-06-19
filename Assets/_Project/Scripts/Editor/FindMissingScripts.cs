@@ -8,7 +8,7 @@ namespace CatacumbasWhitemore.Editor
         [MenuItem("Tools/Whitemore/Find Missing Scripts")]
         public static void FindMissing()
         {
-            GameObject[] go = GameObject.FindObjectsOfType<GameObject>();
+            GameObject[] go = Object.FindObjectsByType<GameObject>(FindObjectsSortMode.None);
             int missingCount = 0;
 
             foreach (GameObject g in go)

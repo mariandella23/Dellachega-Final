@@ -1,0 +1,559 @@
+fileFormatVersion: 2
+guid: d5b82696ec77e4d46a916f88f4e8d8f1
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: 5312947094920713384
+    second: estatua1 1_0
+  - first:
+      213: -2916381000747316322
+    second: estatua1 1_1
+  - first:
+      213: 7687834426578671327
+    second: estatua1 1_2
+  - first:
+      213: -6189444477290815168
+    second: estatua1 1_3
+  - first:
+      213: 8597789192241181078
+    second: estatua1 1_4
+  - first:
+      213: -791927800474549816
+    second: estatua1 1_5
+  - first:
+      213: 1577109124976442725
+    second: estatua1 1_6
+  - first:
+      213: 2154056073534907110
+    second: estatua1 1_7
+  - first:
+      213: 6567481626883796060
+    second: estatua1 1_8
+  - first:
+      213: 36516313269590559
+    second: estatua1 1_9
+  - first:
+      213: 2736145311125540320
+    second: estatua1 1_10
+  - first:
+      213: 126557388774339922
+    second: estatua1 1_11
+  - first:
+      213: -6810074582243362878
+    second: estatua1 1_12
+  - first:
+      213: -8979480669390310882
+    second: estatua1 1_13
+  - first:
+      213: -2889914074593496675
+    second: estatua1 1_14
+  - first:
+      213: 4075820097244464988
+    second: estatua1 1_15
+  - first:
+      213: -5375902361729123312
+    second: estatua1 1_16
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 1
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 2
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 0
+  spritePivot: {x: 0.5, y: 0.5}
+  spritePixelsToUnits: 100
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 1
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationDetail: -1
+  textureType: 8
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: estatua1 1_0
+      rect:
+        serializedVersion: 2
+        x: 582
+        y: 792
+        width: 180
+        height: 356
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 8a4513fcb316bb940800000000000000
+      internalID: 5312947094920713384
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: estatua1 1_1
+      rect:
+        serializedVersion: 2
+        x: 782
+        y: 1109
+        width: 14
+        height: 21
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: e9b02c47eeee687d0800000000000000
+      internalID: -2916381000747316322
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: estatua1 1_2
+      rect:
+        serializedVersion: 2
+        x: 786
+        y: 1052
+        width: 24
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: fd69d38ddaca0ba60800000000000000
+      internalID: 7687834426578671327
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: estatua1 1_3
+      rect:
+        serializedVersion: 2
+        x: 832
+        y: 1022
+        width: 6
+        height: 12
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 041e31e7a0daa1aa0800000000000000
+      internalID: -6189444477290815168
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: estatua1 1_4
+      rect:
+        serializedVersion: 2
+        x: 818
+        y: 976
+        width: 6
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 6917a31a7bb715770800000000000000
+      internalID: 8597789192241181078
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: estatua1 1_5
+      rect:
+        serializedVersion: 2
+        x: 830
+        y: 743
+        width: 40
+        height: 259
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 8c145fc7cd18205f0800000000000000
+      internalID: -791927800474549816
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: estatua1 1_6
+      rect:
+        serializedVersion: 2
+        x: 768
+        y: 924
+        width: 6
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 56d7f3ea46403e510800000000000000
+      internalID: 1577109124976442725
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: estatua1 1_7
+      rect:
+        serializedVersion: 2
+        x: 578
+        y: 896
+        width: 10
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 6e22251169eb4ed10800000000000000
+      internalID: 2154056073534907110
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: estatua1 1_8
+      rect:
+        serializedVersion: 2
+        x: 562
+        y: 864
+        width: 10
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c5c205f5eb1642b50800000000000000
+      internalID: 6567481626883796060
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: estatua1 1_9
+      rect:
+        serializedVersion: 2
+        x: 546
+        y: 848
+        width: 10
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f1ad0f8b46bb18000800000000000000
+      internalID: 36516313269590559
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: estatua1 1_10
+      rect:
+        serializedVersion: 2
+        x: 564
+        y: 820
+        width: 16
+        height: 32
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 0ed0d7be9adb8f520800000000000000
+      internalID: 2736145311125540320
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: estatua1 1_11
+      rect:
+        serializedVersion: 2
+        x: 768
+        y: 848
+        width: 6
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 2557899464f91c100800000000000000
+      internalID: 126557388774339922
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: estatua1 1_12
+      rect:
+        serializedVersion: 2
+        x: 546
+        y: 806
+        width: 8
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 2c7b77faf31cd71a0800000000000000
+      internalID: -6810074582243362878
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: estatua1 1_13
+      rect:
+        serializedVersion: 2
+        x: 578
+        y: 790
+        width: 8
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: e12f08118e9726380800000000000000
+      internalID: -8979480669390310882
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: estatua1 1_14
+      rect:
+        serializedVersion: 2
+        x: 608
+        y: 786
+        width: 12
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d91f378e576f4e7d0800000000000000
+      internalID: -2889914074593496675
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: estatua1 1_15
+      rect:
+        serializedVersion: 2
+        x: 594
+        y: 774
+        width: 8
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c5787a8a8c8309830800000000000000
+      internalID: 4075820097244464988
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: estatua1 1_16
+      rect:
+        serializedVersion: 2
+        x: 610
+        y: 742
+        width: 8
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 01cb3f5e845f465b0800000000000000
+      internalID: -5375902361729123312
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: 
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable:
+      estatua1 1_0: 5312947094920713384
+      estatua1 1_1: -2916381000747316322
+      estatua1 1_10: 2736145311125540320
+      estatua1 1_11: 126557388774339922
+      estatua1 1_12: -6810074582243362878
+      estatua1 1_13: -8979480669390310882
+      estatua1 1_14: -2889914074593496675
+      estatua1 1_15: 4075820097244464988
+      estatua1 1_16: -5375902361729123312
+      estatua1 1_2: 7687834426578671327
+      estatua1 1_3: -6189444477290815168
+      estatua1 1_4: 8597789192241181078
+      estatua1 1_5: -791927800474549816
+      estatua1 1_6: 1577109124976442725
+      estatua1 1_7: 2154056073534907110
+      estatua1 1_8: 6567481626883796060
+      estatua1 1_9: 36516313269590559
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

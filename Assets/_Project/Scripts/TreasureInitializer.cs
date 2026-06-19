@@ -39,7 +39,7 @@ namespace CatacumbasWhitemore
             // ----------------------------------------
 
             // Buscar todos los objetos en la escena activa
-            var allObjects = FindObjectsOfType<GameObject>();
+            var allObjects = FindObjectsByType<GameObject>(FindObjectsSortMode.None);
             List<GameObject> foundKeys = new List<GameObject>();
             List<GameObject> foundChests = new List<GameObject>();
 

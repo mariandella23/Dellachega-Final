@@ -12,6 +12,9 @@ namespace CatacumbasWhitemore
         [Tooltip("Multiplicador aplicado a la velocidad base cuando se corre.")]
         [SerializeField] private float sprintMultiplier = 1.6f;
 
+        public float SprintMultiplier => sprintMultiplier;
+        public float RunSpeed => walkSpeed * sprintMultiplier;
+
         [Header("Ajustes de Linterna (Luz)")]
         [Tooltip("Radio exterior del aura de luz alrededor del jugador (vida).")]
         [SerializeField] private float lanternAuraRadius = 2.0f;
@@ -41,6 +44,11 @@ namespace CatacumbasWhitemore
         private GameObject lanternConeObj;
         private Vector2 lastMoveDir = Vector2.down; // Dirección inicial por defecto hacia abajo
         private Vector3 positionBeforeHiding; // Almacenar la posición segura antes de entrar al escondite
+
+        // Variables de cansancio (stamina)
+        private float currentStamina = 1.0f;
+        private float maxStamina = 1.0f;
+        private bool isExhausted = false;
 
         // Variables de interacción de tesoros
         private TreasureKey currentKeyInRange;
@@ -98,7 +106,7 @@ namespace CatacumbasWhitemore
             SetupLanternLights();
 
             // Cargar el creador de colisiones de forma automática si no existe en la escena
-            if (FindObjectOfType<CreadorColisionesRuntime>() == null)
+            if (FindFirstObjectByType<CreadorColisionesRuntime>() == null)
             {
                 GameObject colManager = new GameObject("ColisionesManager_Auto");
                 colManager.AddComponent<CreadorColisionesRuntime>();
@@ -106,7 +114,7 @@ namespace CatacumbasWhitemore
             }
 
             // Cargar el inicializador de tesoros automáticamente si no existe en la escena
-            if (FindObjectOfType<TreasureInitializer>() == null)
+            if (FindFirstObjectByType<TreasureInitializer>() == null)
             {
                 GameObject treasureInit = new GameObject("TreasureInitializer_Auto");
                 treasureInit.AddComponent<TreasureInitializer>();
@@ -286,8 +294,42 @@ namespace CatacumbasWhitemore
                 movementInput.Normalize();
             }
 
-            // Detectar si se está presionando Shift izquierdo para correr
-            isSprinting = Input.GetKey(KeyCode.LeftShift);
+            // Detectar si se está presionando Shift izquierdo para correr y tiene estamina
+            bool wantsToSprint = Input.GetKey(KeyCode.LeftShift);
+            bool isMoving = movementInput.sqrMagnitude > 0.001f;
+
+            if (wantsToSprint && isMoving && !isExhausted && currentStamina > 0f)
+            {
+                isSprinting = true;
+                currentStamina -= Time.deltaTime / 5.0f; // Se acaba en 5 segundos
+                if (currentStamina <= 0f)
+                {
+                    currentStamina = 0f;
+                    isExhausted = true;
+                    isSprinting = false;
+                }
+            }
+            else
+            {
+                isSprinting = false;
+                currentStamina += Time.deltaTime / 10.0f; // Se recarga en 10 segundos
+                if (currentStamina > 1.0f)
+                {
+                    currentStamina = 1.0f;
+                }
+
+                // Deja de estar agotado al recuperar al menos el 20% de la barra
+                if (isExhausted && currentStamina >= 0.2f)
+                {
+                    isExhausted = false;
+                }
+            }
+
+            // Actualizar la UI de Cansancio
+            if (GameUI.Instance != null)
+            {
+                GameUI.Instance.UpdateStaminaUI(currentStamina);
+            }
 
             // 3. Voltear sprite (FlipX) según la dirección del movimiento horizontal
             if (movementInput.x < -0.001f)
@@ -672,7 +714,7 @@ namespace CatacumbasWhitemore
         private void SetupLanternLights()
         {
             // 1. Buscar y oscurecer la luz global en la escena
-            var allLights = FindObjectsOfType<UnityEngine.Rendering.Universal.Light2D>();
+            var allLights = FindObjectsByType<UnityEngine.Rendering.Universal.Light2D>(FindObjectsSortMode.None);
             bool hasGlobal = false;
             foreach (var l in allLights)
             {

@@ -54,7 +54,7 @@ namespace CatacumbasWhitemore.Editor
             if (ui != null) Object.DestroyImmediate(ui);
 
             // 6. Destruir absolutamente todos los escondites, llaves, rejas y spawnpoints anteriores
-            GameObject[] allObjs = GameObject.FindObjectsOfType<GameObject>();
+            GameObject[] allObjs = Object.FindObjectsByType<GameObject>(FindObjectsSortMode.None);
             foreach (var go in allObjs)
             {
                 if (go != null && (go.name.Contains("_HidingSpot") || 
@@ -80,7 +80,11 @@ namespace CatacumbasWhitemore.Editor
             CleanSceneDuplicates();
 
             // 3. Volver a cargar los prefabs de Edmund y el Enemigo desde la escena original
-            string sampleScenePath = "Assets/Scenes/SampleScene.unity";
+            string sampleScenePath = "Assets/Scenes/juego.unity";
+            if (!File.Exists(sampleScenePath))
+            {
+                sampleScenePath = "Assets/Scenes/SampleScene.unity";
+            }
             if (!File.Exists(sampleScenePath))
             {
                 Debug.LogError($"No se pudo encontrar la escena original en: {sampleScenePath}");
