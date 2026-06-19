@@ -59,11 +59,6 @@ namespace CatacumbasWhitemore
         private Vector2 lastMoveDir = Vector2.down; // Dirección inicial por defecto hacia abajo
         private Vector3 positionBeforeHiding; // Almacenar la posición segura antes de entrar al escondite
 
-        // Variables de cansancio (stamina)
-        private float currentStamina = 1.0f;
-        private float maxStamina = 1.0f;
-        private bool isExhausted = false;
-
         // Variables de interacción de tesoros
         private TreasureKey currentKeyInRange;
         private KeyItem currentKeyItemInRange;
