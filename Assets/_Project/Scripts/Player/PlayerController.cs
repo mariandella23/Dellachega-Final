@@ -253,12 +253,10 @@ namespace CatacumbasWhitemore
                 if (isPanicMinigameActive)
                 {
                     minigameGlobalTimer += Time.deltaTime;
-
-                    // --- AHORA DURA 15 SEGUNDOS ---
                     if (minigameGlobalTimer >= 15f)
                     {
                         isPanicMinigameActive = false;
-                        if (GameUI.Instance != null) 
+                        if (GameUI.Instance != null)
                         {
                             GameUI.Instance.ShowRhythmIndicator(false);
                             GameUI.Instance.ShowFeedbackMessage("Minijuego finalizado. E = Salir.", 2f);
@@ -273,47 +271,31 @@ namespace CatacumbasWhitemore
                     if (currentPanicPhase == PanicPhase.Hold)
                     {
                         if (GameUI.Instance != null) GameUI.Instance.UpdateBreathingIndicator(true, phaseTimer, 2.0f);
-
                         if (isHolding)
                         {
                             phaseTimer += Time.deltaTime;
-                            currentPanic -= (maxPanic * 0.075f) * Time.deltaTime; 
-
-                            if (phaseTimer >= 2.0f) 
-                            {
-                                currentPanicPhase = PanicPhase.Release;
-                                phaseTimer = 0f;
-                                if (GameUI.Instance != null) GameUI.Instance.ShowFeedbackMessage("¡Suelta!", 0.5f);
-                            }
+                            currentPanic -= (maxPanic * 0.075f) * Time.deltaTime;
+                            if (phaseTimer >= 2.0f) { currentPanicPhase = PanicPhase.Release; phaseTimer = 0f; }
                         }
                         else if (justReleased && phaseTimer < 2.0f && phaseTimer > 0.1f)
                         {
-                            currentPanic += (maxPanic * 0.03f); 
-                            phaseTimer = 0f; 
-                            if (GameUI.Instance != null) GameUI.Instance.ShowFeedbackMessage("¡Soltaste muy pronto! MANTÉN", 0.8f);
+                            currentPanic += (maxPanic * 0.03f);
+                            phaseTimer = 0f;
                         }
                     }
                     else if (currentPanicPhase == PanicPhase.Release)
                     {
                         if (GameUI.Instance != null) GameUI.Instance.UpdateBreathingIndicator(false, phaseTimer, 1.0f);
-
                         if (!isHolding)
                         {
                             phaseTimer += Time.deltaTime;
-                            currentPanic -= (maxPanic * 0.10f) * Time.deltaTime; 
-
-                            if (phaseTimer >= 1.0f) 
-                            {
-                                currentPanicPhase = PanicPhase.Hold;
-                                phaseTimer = 0f;
-                                if (GameUI.Instance != null) GameUI.Instance.ShowFeedbackMessage("¡Mantén presionado!", 0.5f);
-                            }
+                            currentPanic -= (maxPanic * 0.10f) * Time.deltaTime;
+                            if (phaseTimer >= 1.0f) { currentPanicPhase = PanicPhase.Hold; phaseTimer = 0f; }
                         }
                         else if (justPressed && phaseTimer < 1.0f)
                         {
-                            currentPanic += (maxPanic * 0.03f); 
-                            phaseTimer = 0f; 
-                            if (GameUI.Instance != null) GameUI.Instance.ShowFeedbackMessage("¡Presionaste muy pronto! SUELTA", 0.8f);
+                            currentPanic += (maxPanic * 0.03f);
+                            phaseTimer = 0f;
                         }
                     }
                 }
@@ -324,22 +306,15 @@ namespace CatacumbasWhitemore
                 if (enemy != null)
                 {
                     float dist = Vector2.Distance(transform.position, enemy.transform.position);
-                    
-                    if (dist <= panicRadius)
+                    if (dist <= 15f)
                     {
-                        float distanceFactor = 1f - (dist / panicRadius);
-                        currentPanic += panicIncreaseRate * distanceFactor * Time.deltaTime;
+                        float panicIntensity = Mathf.Clamp01(1.0f - (dist / 15f));
+                        currentPanic += (panicIncreaseRate * panicIntensity) * Time.deltaTime;
                     }
                 }
             }
 
-            // --- NUEVA REGLA DEL 15% (TRAUMA PERMANENTE) ---
-            if (currentPanic >= (maxPanic * 0.15f))
-            {
-                hasReachedPanicThreshold = true;
-            }
-
-            // Si ya se superó el 15%, el límite inferior nunca volverá a ser 0
+            if (currentPanic >= (maxPanic * 0.15f)) hasReachedPanicThreshold = true;
             float minimumPanic = hasReachedPanicThreshold ? (maxPanic * 0.15f) : 0f;
             currentPanic = Mathf.Clamp(currentPanic, minimumPanic, maxPanic);
 

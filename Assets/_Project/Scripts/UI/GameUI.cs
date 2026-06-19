@@ -31,16 +31,19 @@ namespace CatacumbasWhitemore
         private Image panicBarFill;
         private Text panicText; 
 
-        // VOLVIMOS A LOS 2 ASSETS ÚNICAMENTE
-        [Header("Minijuego de Respiración")]
+        [Header("Minijuego de Respiración (Nuevos Assets)")]
         [Tooltip("Sprite del icono del pulmón.")]
         [SerializeField] private Sprite lungSprite;
         [Tooltip("Sprite del indicador de tecla (Ej. Barra espaciadora).")]
         [SerializeField] private Sprite spacebarSprite;
+        [Tooltip("Sprite que indica CÓMO accionar la tecla (Ej. Mantener/Soltar o un marco rítmico).")]
+        [SerializeField] private Sprite actionInstructionSprite;
 
+        // Contenedores internos para la animación
         private GameObject breathingMinigameContainer;
         private Image lungImage;
         private Image spacebarImage;
+        private Image actionInstructionImage; // <--- TERCER ASSET
 
         [Header("Referencias de UI con Imágenes")]
         [SerializeField] private Image[] keyImages;
@@ -115,26 +118,30 @@ namespace CatacumbasWhitemore
             }
         }
 
+        // Muestra u oculta todo el contenedor del minijuego
         public void ShowRhythmIndicator(bool show)
         {
             if (breathingMinigameContainer != null) breathingMinigameContainer.SetActive(show);
         }
 
+        // Anima los 3 assets en base a la fase de respiración enviada por el PlayerController
         public void UpdateBreathingIndicator(bool isHoldPhase, float timer, float targetTime)
         {
             if (breathingMinigameContainer != null && breathingMinigameContainer.activeInHierarchy)
             {
                 float progress = Mathf.Clamp01(timer / targetTime);
                 
+                // 1. Animación del Pulmón (Crece inhalando, se achica exhalando)
                 if (lungImage != null)
                 {
-                    float currentScale = isHoldPhase ? Mathf.Lerp(0.8f, 1.8f, progress) : Mathf.Lerp(1.8f, 0.8f, progress);
+                    float currentScale = isHoldPhase ? Mathf.Lerp(0.8f, 1.2f, progress) : Mathf.Lerp(1.2f, 0.8f, progress);
                     Color currentColor = isHoldPhase ? Color.Lerp(new Color(1f, 1f, 1f, 0.3f), new Color(1f, 1f, 1f, 1f), progress) : Color.Lerp(new Color(1f, 1f, 1f, 1f), new Color(1f, 1f, 1f, 0.3f), progress);
                     
                     lungImage.transform.localScale = new Vector3(currentScale, currentScale, 1f);
                     lungImage.color = currentColor;
                 }
 
+                // 2. Animación de la Tecla (Brilla y crece levemente cuando debes mantener)
                 if (spacebarImage != null)
                 {
                     float spaceScale = isHoldPhase ? 1.2f : 1.0f;
@@ -142,6 +149,14 @@ namespace CatacumbasWhitemore
 
                     spacebarImage.transform.localScale = Vector3.Lerp(spacebarImage.transform.localScale, new Vector3(spaceScale, spaceScale, 1f), Time.deltaTime * 10f);
                     spacebarImage.color = Color.Lerp(spacebarImage.color, spaceColor, Time.deltaTime * 10f);
+                }
+
+                // 3. Animación de la Instrucción (El TERCER asset)
+                if (actionInstructionImage != null)
+                {
+                    // Lo hacemos brillar igual que la tecla para que se destaque
+                    Color actionColor = isHoldPhase ? Color.white : new Color(1f, 1f, 1f, 0.4f);
+                    actionInstructionImage.color = Color.Lerp(actionInstructionImage.color, actionColor, Time.deltaTime * 10f);
                 }
             }
         }
@@ -293,6 +308,7 @@ namespace CatacumbasWhitemore
             panicText.alignment = TextAnchor.MiddleCenter;
             panicText.text = "Pánico: 0%";
 
+            // --- NUEVO CONTENEDOR DEL MINIJUEGO DE RESPIRACIÓN ---
             Transform existingBreath = canvas.transform.Find("BreathingMinigame");
             if (existingBreath != null) Destroy(existingBreath.gameObject);
             
@@ -303,9 +319,10 @@ namespace CatacumbasWhitemore
             breathRect.anchorMin = new Vector2(0.5f, 0.5f);
             breathRect.anchorMax = new Vector2(0.5f, 0.5f);
             breathRect.pivot = new Vector2(0.5f, 0.5f);
-            breathRect.anchoredPosition = new Vector2(0f, 100f); 
-            breathRect.sizeDelta = new Vector2(100f, 100f); 
+            breathRect.anchoredPosition = new Vector2(0f, -20f); 
+            breathRect.sizeDelta = new Vector2(100f, 150f); // Ampliado para caber los 3 iconos
 
+            // 1. Objeto del Pulmón (Arriba)
             GameObject lungObj = new GameObject("LungIcon");
             lungObj.layer = uiLayer;
             RectTransform lungRect = lungObj.AddComponent<RectTransform>();
@@ -313,13 +330,14 @@ namespace CatacumbasWhitemore
             lungRect.anchorMin = new Vector2(0.5f, 0.5f);
             lungRect.anchorMax = new Vector2(0.5f, 0.5f);
             lungRect.pivot = new Vector2(0.5f, 0.5f);
-            lungRect.anchoredPosition = new Vector2(0f, 20f); 
+            lungRect.anchoredPosition = new Vector2(0f, 35f); 
             lungRect.sizeDelta = new Vector2(60f, 60f);
 
             lungImage = lungObj.AddComponent<Image>();
             if (lungSprite != null) lungImage.sprite = lungSprite;
             lungImage.color = new Color(1f, 1f, 1f, 0f); 
 
+            // 2. Objeto de la Tecla Espaciadora (Medio)
             GameObject spacebarObj = new GameObject("SpacebarIcon");
             spacebarObj.layer = uiLayer;
             RectTransform spaceRect = spacebarObj.AddComponent<RectTransform>();
@@ -327,14 +345,16 @@ namespace CatacumbasWhitemore
             spaceRect.anchorMin = new Vector2(0.5f, 0.5f);
             spaceRect.anchorMax = new Vector2(0.5f, 0.5f);
             spaceRect.pivot = new Vector2(0.5f, 0.5f);
-            spaceRect.anchoredPosition = new Vector2(0f, -40f); 
+            spaceRect.anchoredPosition = new Vector2(0f, -25f); 
             spaceRect.sizeDelta = new Vector2(80f, 30f);
 
             spacebarImage = spacebarObj.AddComponent<Image>();
             if (spacebarSprite != null) spacebarImage.sprite = spacebarSprite;
             spacebarImage.color = new Color(1f, 1f, 1f, 0f); 
 
+    
             breathingMinigameContainer.SetActive(false);
+            // -------------------------------------------------------------
 
             InitializeDangerVignette(canvas, uiLayer);
         }

@@ -553,7 +553,6 @@ namespace CatacumbasWhitemore
             }
             else
             {
-                // Comprobar si el jugador está en rango de detección y no escondido
                 bool playerDetectable = false;
                 if (playerTransform != null)
                 {
@@ -562,11 +561,16 @@ namespace CatacumbasWhitemore
                     {
                         float distToPlayer = Vector2.Distance(transform.position, playerTransform.position);
                         
-                        // --- NUEVO: Rango dinámico basado en pánico ---
-                        // El enemigo te verá hasta 4 unidades más lejos si tienes el pánico al 100%
-                        float dynamicRange = detectionRange + (player.CurrentPanic / player.maxPanic) * 4.0f; 
+                        // El rango base es detectionRange
+                        float currentDetectionRange = detectionRange;
                         
-                        if (distToPlayer <= dynamicRange)
+                        // Aumentar rango si el pánico es superior a 80
+                        if (player.CurrentPanic > 80f) 
+                        {
+                            currentDetectionRange += 5.0f; // Ampliamos el rango de detección[cite: 9]
+                        }
+                        
+                        if (distToPlayer <= currentDetectionRange)
                         {
                             playerDetectable = true;
                         }
