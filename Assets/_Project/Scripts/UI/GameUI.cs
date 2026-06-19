@@ -28,6 +28,13 @@ namespace CatacumbasWhitemore
         [SerializeField] private Image InputIndicator2;
         [SerializeField] private Image InputIndicator3;
 
+        [Header("Referencias de Stamina (Visual)")]
+        [Tooltip("El componente Image de UI que mostrará la barra.")]
+        [SerializeField] private Image staminaImage;
+
+        [Tooltip("Arrastra aquí los recortes de tu barra (0 = vacía, el último = llena).")]
+        [SerializeField] private Sprite[] staminaSprites;
+
         [Header("Referencias de UI con Imágenes")]
         [SerializeField] private Image[] keyImages;
         [SerializeField] private Image[] evidenceImages;
@@ -96,6 +103,29 @@ namespace CatacumbasWhitemore
             if (InputIndicator3 != null) InputIndicator3.gameObject.SetActive(false);
 
             InitializeTreasureUI();
+        }
+
+        // Añadimos un parámetro 'isExhausted' para saber si el jugador se quedó sin aire
+        public void UpdateStaminaUI(float fillPercentage, bool isExhausted)
+        {
+            if (staminaImage != null && staminaSprites != null && staminaSprites.Length > 0)
+            {
+                // Calculamos qué imagen usar en base al porcentaje (0.0 a 1.0)
+                int index = Mathf.Clamp(Mathf.RoundToInt(fillPercentage * (staminaSprites.Length - 1)), 0, staminaSprites.Length - 1);
+                
+                // Cambiamos el sprite por el correspondiente
+                staminaImage.sprite = staminaSprites[index];
+
+                // Efecto visual: Si está exhausto, teñimos la barra de un color rojo/naranja
+                if (isExhausted)
+                {
+                    staminaImage.color = new Color(1f, 0.4f, 0.4f); // Rojo claro
+                }
+                else
+                {
+                    staminaImage.color = Color.white; // Color original
+                }
+            }
         }
 
         // NUEVO MÉTODO: Enciende la imagen correspondiente y apaga las demás
