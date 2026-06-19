@@ -561,7 +561,12 @@ namespace CatacumbasWhitemore
                     if (player != null && !player.IsHiding)
                     {
                         float distToPlayer = Vector2.Distance(transform.position, playerTransform.position);
-                        if (distToPlayer <= detectionRange)
+                        
+                        // --- NUEVO: Rango dinámico basado en pánico ---
+                        // El enemigo te verá hasta 4 unidades más lejos si tienes el pánico al 100%
+                        float dynamicRange = detectionRange + (player.CurrentPanic / player.maxPanic) * 4.0f; 
+                        
+                        if (distToPlayer <= dynamicRange)
                         {
                             playerDetectable = true;
                         }
