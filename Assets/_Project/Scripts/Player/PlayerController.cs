@@ -11,6 +11,20 @@ namespace CatacumbasWhitemore
 
         [Tooltip("Multiplicador aplicado a la velocidad base cuando se corre.")]
         [SerializeField] private float sprintMultiplier = 1.6f;
+        
+        [Header("Ajustes de Stamina")]
+        [Tooltip("Stamina máxima del jugador.")]
+        public float maxStamina = 100f;
+        [Tooltip("Velocidad a la que se consume la stamina al correr.")]
+        public float staminaDrainRate = 25f;
+        [Tooltip("Velocidad a la que se recupera la stamina al caminar/estar quieto.")]
+        public float staminaRegenRate = 15f;
+        [Tooltip("Tiempo de espera antes de empezar a regenerar stamina tras correr.")]
+        public float staminaRegenDelay = 1f;
+
+        private float currentStamina;
+        private float staminaRegenTimer;
+        private bool isExhausted = false;
 
         [Header("Ajustes de Linterna (Luz)")]
         [Tooltip("Radio exterior del aura de luz alrededor del jugador (vida).")]
@@ -96,6 +110,7 @@ namespace CatacumbasWhitemore
             UnstuckPlayer();
             RunRuntimeDiagnostics();
             SetupLanternLights();
+            currentStamina = maxStamina; // Inicializar stamina
 
             // Cargar el creador de colisiones de forma automática si no existe en la escena
             if (FindObjectOfType<CreadorColisionesRuntime>() == null)
@@ -286,8 +301,22 @@ namespace CatacumbasWhitemore
                 movementInput.Normalize();
             }
 
-            // Detectar si se está presionando Shift izquierdo para correr
-            isSprinting = Input.GetKey(KeyCode.LeftShift);
+            // Detectar intención de correr y si el jugador realmente se está moviendo
+            bool wantToSprint = Input.GetKey(KeyCode.LeftShift);
+            bool isMoving = movementInput.sqrMagnitude > 0.001f;
+
+            // Solo puede correr si no está exhausto, quiere correr y se está moviendo
+            if (wantToSprint && !isExhausted && isMoving)
+            {
+                isSprinting = true;
+            }
+            else
+            {
+                isSprinting = false;
+            }
+
+            // Procesar la lógica de consumo/regeneración de Stamina
+            HandleStamina();
 
             // 3. Voltear sprite (FlipX) según la dirección del movimiento horizontal
             if (movementInput.x < -0.001f)
@@ -450,6 +479,51 @@ namespace CatacumbasWhitemore
                 ChangeAnimationState("Player_Idle");
             }
         }
+
+        private void HandleStamina()
+        {
+            if (isSprinting)
+            {
+                // Consumir stamina
+                currentStamina -= staminaDrainRate * Time.deltaTime;
+                staminaRegenTimer = 0f; // Reiniciar el contador de retraso para regenerar
+
+                // Si la stamina se vacía, el jugador queda exhausto
+                if (currentStamina <= 0f)
+                {
+                    currentStamina = 0f;
+                    isExhausted = true;
+                    isSprinting = false;
+                    
+                    if (GameUI.Instance != null)
+                    {
+                        GameUI.Instance.ShowFeedbackMessage("¡Exhausto! Debes descansar.", 2f);
+                    }
+                }
+            }
+            else
+            {
+                // Esperar un momento antes de regenerar
+                staminaRegenTimer += Time.deltaTime;
+                if (staminaRegenTimer >= staminaRegenDelay)
+                {
+                    currentStamina += staminaRegenRate * Time.deltaTime;
+                    
+                    // Si la stamina se recupera lo suficiente (o al máximo), quitar el estado de exhausto
+                    if (currentStamina >= maxStamina)
+                    {
+                        currentStamina = maxStamina;
+                        isExhausted = false;
+                    }
+                }
+            }
+
+            // Enviar el porcentaje actual y el estado de exhausto a la UI
+            if (GameUI.Instance != null)
+            {
+                GameUI.Instance.UpdateStaminaUI(currentStamina / maxStamina, isExhausted);
+            }
+        } // <-- Fin del método HandleStamina()
 
         private void ChangeAnimationState(string newState)
         {
