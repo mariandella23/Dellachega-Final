@@ -9,8 +9,23 @@ namespace CatacumbasWhitemore
         [Tooltip("Nombre descriptivo del escondite (ej. Ataúd, Caja, Columna).")]
         public string spotName = "Escondite";
 
+        [Header("Ajustes de Sprites (Cambio al esconderse)")]
+        [Tooltip("Sprite opcional que se muestra cuando el jugador está escondido aquí (ej. caja cerrada).")]
+        [SerializeField] private Sprite closedSprite;
+
+        private SpriteRenderer spriteRenderer;
+        private Sprite defaultSprite;
+        private Animator animator;
+
         private void Awake()
         {
+            spriteRenderer = GetComponent<SpriteRenderer>();
+            if (spriteRenderer != null)
+            {
+                defaultSprite = spriteRenderer.sprite;
+            }
+            animator = GetComponent<Animator>();
+
             Collider2D col = GetComponent<Collider2D>();
             if (col != null)
             {
@@ -101,6 +116,33 @@ namespace CatacumbasWhitemore
             light.intensity = 1.0f;
             light.pointLightOuterRadius = 2.2f;
             light.pointLightInnerRadius = 0.2f;
+        }
+
+        [Header("Ajustes de Posición Personalizada")]
+        [Tooltip("Si se activa, el jugador se posicionará en esta coordenada exacta al esconderse.")]
+        [SerializeField] private bool useCustomPosition = false;
+        [SerializeField] private Vector2 customPosition;
+
+        public Vector3 GetHidingPosition()
+        {
+            if (useCustomPosition)
+            {
+                return new Vector3(customPosition.x, customPosition.y, transform.position.z);
+            }
+            return transform.position;
+        }
+
+        public void SetHidingState(bool isPlayerHiding)
+        {
+            if (animator != null)
+            {
+                animator.enabled = !isPlayerHiding;
+            }
+
+            if (spriteRenderer != null && closedSprite != null)
+            {
+                spriteRenderer.sprite = isPlayerHiding ? closedSprite : defaultSprite;
+            }
         }
     }
 }

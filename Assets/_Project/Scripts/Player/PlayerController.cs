@@ -363,6 +363,10 @@ namespace CatacumbasWhitemore
         private void Hide()
         {
             isHiding = true;
+            if (currentHidingSpot != null)
+            {
+                currentHidingSpot.SetHidingState(true);
+            }
             movementInput = Vector2.zero;
             isSprinting = false;
             
@@ -374,14 +378,15 @@ namespace CatacumbasWhitemore
             // Guardar la posición segura antes de esconderse para no quedar atascado dentro del objeto sólido al salir
             positionBeforeHiding = transform.position;
 
+            Vector3 targetHidingPos = currentHidingSpot.GetHidingPosition();
             if (rb != null)
             {
                 #pragma warning disable 0618
                 rb.velocity = Vector2.zero;
                 #pragma warning restore 0618
-                rb.position = currentHidingSpot.transform.position;
+                rb.position = targetHidingPos;
             }
-            transform.position = currentHidingSpot.transform.position;
+            transform.position = targetHidingPos;
 
             // Hacer que el personaje desaparezca físicamente de la escena
             if (spriteRenderer != null)
@@ -415,6 +420,10 @@ namespace CatacumbasWhitemore
         private void Unhide()
         {
             isHiding = false;
+            if (currentHidingSpot != null)
+            {
+                currentHidingSpot.SetHidingState(false);
+            }
 
             // Regresar al jugador a la posición segura que tenía antes de esconderse (fuera del colisionador sólido)
             if (rb != null)
