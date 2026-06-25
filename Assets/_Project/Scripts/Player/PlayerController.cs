@@ -33,12 +33,22 @@ namespace CatacumbasWhitemore
         // --- Variables de Mecánica de Pánico ---
         private bool hasReachedPanicThreshold = false; // Define si ya se superó el 15%
 
-        // --- Variables del Minijuego de Respiración ---
-        private bool isPanicMinigameActive = false;
-        private enum PanicPhase { Hold, Release }
-        private PanicPhase currentPanicPhase = PanicPhase.Hold;
-        private float phaseTimer = 0f;
-        private float minigameGlobalTimer = 0f;
+        // --- Variables del Sistema de Timing Bar (Zona Segura) ---
+        private float cursorPos = 0f;          // Posición del cursor, 0 a 1
+        private float cursorDir = 1f;          // Dirección: 1=derecha, -1=izquierda
+        private float cursorSpeed = 0.35f;     // Velocidad actual
+        private float safeZoneWidth = 0.5f;    // Ancho de la zona segura (0 a 1)
+        private const float safeZoneCenter = 0.5f; // Centro fijo
+        private float timeSinceHide = 0f;      // Tiempo dentro del escondite
+        private bool canPressSpace = true;     // Cooldown entre pulsaciones
+        private float pressCooldown = 0f;
+
+        // Claustrofobia pasiva: el jugador NUNCA puede quedarse para siempre
+        [SerializeField] private float claustrophobiaRate = 7.5f;
+        // Radio para detectar al enemigo y acelerar el cursor
+        [SerializeField] private float breathingEnemyRadius = 20f;
+        // Tiempo mínimo entre pulsaciones de ESPACIO
+        [SerializeField] private float pressCooldownDuration = 0.4f;
 
         public float SprintMultiplier => sprintMultiplier;
         public float RunSpeed => walkSpeed * sprintMultiplier;
@@ -250,68 +260,79 @@ namespace CatacumbasWhitemore
         {
             if (isHiding)
             {
-                if (isPanicMinigameActive)
-                {
-                    minigameGlobalTimer += Time.deltaTime;
-                    if (minigameGlobalTimer >= 15f)
-                    {
-                        isPanicMinigameActive = false;
-                        if (GameUI.Instance != null)
-                        {
-                            GameUI.Instance.ShowRhythmIndicator(false);
-                            GameUI.Instance.ShowFeedbackMessage("Minijuego finalizado. E = Salir.", 2f);
-                        }
-                        return;
-                    }
+                timeSinceHide += Time.deltaTime;
 
-                    bool isHolding = Input.GetKey(KeyCode.Space);
-                    bool justPressed = Input.GetKeyDown(KeyCode.Space);
-                    bool justReleased = Input.GetKeyUp(KeyCode.Space);
+                // ── 1. CLAUSTROFOBIA PASIVA ──────────────────────────────────────────
+                // El pánico sube siempre. El jugador NUNCA puede quedarse para siempre.
+                currentPanic += claustrophobiaRate * Time.deltaTime;
 
-                    if (currentPanicPhase == PanicPhase.Hold)
-                    {
-                        if (GameUI.Instance != null) GameUI.Instance.UpdateBreathingIndicator(true, phaseTimer, 2.0f);
-                        if (isHolding)
-                        {
-                            phaseTimer += Time.deltaTime;
-                            currentPanic -= (maxPanic * 0.075f) * Time.deltaTime;
-                            if (phaseTimer >= 2.0f) { currentPanicPhase = PanicPhase.Release; phaseTimer = 0f; }
-                        }
-                        else if (justReleased && phaseTimer < 2.0f && phaseTimer > 0.1f)
-                        {
-                            currentPanic += (maxPanic * 0.03f);
-                            phaseTimer = 0f;
-                        }
-                    }
-                    else if (currentPanicPhase == PanicPhase.Release)
-                    {
-                        if (GameUI.Instance != null) GameUI.Instance.UpdateBreathingIndicator(false, phaseTimer, 1.0f);
-                        if (!isHolding)
-                        {
-                            phaseTimer += Time.deltaTime;
-                            currentPanic -= (maxPanic * 0.10f) * Time.deltaTime;
-                            if (phaseTimer >= 1.0f) { currentPanicPhase = PanicPhase.Hold; phaseTimer = 0f; }
-                        }
-                        else if (justPressed && phaseTimer < 1.0f)
-                        {
-                            currentPanic += (maxPanic * 0.03f);
-                            phaseTimer = 0f;
-                        }
-                    }
-                }
-            }
-            else
-            {
+                // ── 2. VELOCIDAD DEL CURSOR según enemigo ────────────────────────────
+                float enemySpeedBonus = 0f;
                 GameObject enemy = GameObject.FindWithTag("Enemy");
                 if (enemy != null)
                 {
                     float dist = Vector2.Distance(transform.position, enemy.transform.position);
-                    if (dist <= 15f)
+                    if (dist <= breathingEnemyRadius)
                     {
-                        float panicIntensity = Mathf.Clamp01(1.0f - (dist / 15f));
-                        currentPanic += (panicIncreaseRate * panicIntensity) * Time.deltaTime;
+                        float proximity = Mathf.Clamp01(1f - (dist / breathingEnemyRadius));
+                        enemySpeedBonus = proximity * 0.65f; // hasta +0.65 extra
                     }
                 }
+                // Velocidad base aumenta con el tiempo (de 0.7f a 2.2f en 15s)
+                float baseSpeed = Mathf.Lerp(0.7f, 2.2f, Mathf.Clamp01(timeSinceHide / 15f));
+                cursorSpeed = baseSpeed + enemySpeedBonus;
+
+                // ── 3. ZONA SEGURA se achica con el tiempo (de 30% a 6% en 14s) ─────
+                safeZoneWidth = Mathf.Lerp(0.30f, 0.06f, Mathf.Clamp01(timeSinceHide / 14f));
+
+                // ── 4. MOVER EL CURSOR (rebota en los bordes) ───────────────────────
+                cursorPos += cursorDir * cursorSpeed * Time.deltaTime;
+                if (cursorPos >= 1f) { cursorPos = 1f; cursorDir = -1f; }
+                if (cursorPos <= 0f) { cursorPos = 0f; cursorDir =  1f; }
+
+                // ── 5. COOLDOWN entre pulsaciones ────────────────────────────────────
+                if (pressCooldown > 0f) { pressCooldown -= Time.deltaTime; canPressSpace = false; }
+                else                   { canPressSpace = true; }
+
+                // ── 6. INPUT DEL JUGADOR ─────────────────────────────────────────────
+                if (Input.GetKeyDown(KeyCode.Space) && canPressSpace)
+                {
+                    float safeMin = safeZoneCenter - safeZoneWidth * 0.5f;
+                    float safeMax = safeZoneCenter + safeZoneWidth * 0.5f;
+
+                    if (cursorPos >= safeMin && cursorPos <= safeMax)
+                    {
+                        // ✅ Acertó: en la zona segura. Más al centro = más calma
+                        float precision = 1f - (Mathf.Abs(cursorPos - safeZoneCenter) / (safeZoneWidth * 0.5f));
+                        float calmAmount = Mathf.Lerp(6f, 18f, precision);
+                        currentPanic -= calmAmount;
+                        if (GameUI.Instance != null) GameUI.Instance.ShowTimingFeedback(true);
+                    }
+                    else
+                    {
+                        // ❌ Falló: fuera de la zona segura
+                        currentPanic += 30f;
+                        if (GameUI.Instance != null) GameUI.Instance.ShowTimingFeedback(false);
+                    }
+
+                    pressCooldown = pressCooldownDuration;
+                }
+
+                // ── 7. ACTUALIZAR UI DE LA BARRA ─────────────────────────────────────
+                if (GameUI.Instance != null)
+                    GameUI.Instance.UpdateTimingBar(cursorPos, safeZoneCenter, safeZoneWidth);
+
+                // ── 8. EXPULSIÓN SI PÁNICO AL 100% ───────────────────────────────────
+                if (currentPanic >= maxPanic)
+                {
+                    ForceExpelFromHiding();
+                    return;
+                }
+            }
+            else
+            {
+                // Fuera del escondite: el pánico baja lentamente
+                currentPanic -= (panicIncreaseRate * 0.15f) * Time.deltaTime;
             }
 
             if (currentPanic >= (maxPanic * 0.15f)) hasReachedPanicThreshold = true;
@@ -326,8 +347,23 @@ namespace CatacumbasWhitemore
             isHiding = true;
             movementInput = Vector2.zero;
             isSprinting = false;
-            
-            if (GameUI.Instance != null) GameUI.Instance.ShowIndicator(GameUI.InteractType.Ninguno, false);
+
+            // Reiniciar el sistema de timing bar
+            cursorPos      = 0f;
+            cursorDir      = 1f;
+            cursorSpeed    = 0.45f;
+            safeZoneWidth  = 0.35f;
+            timeSinceHide  = 0f;
+            canPressSpace  = true;
+            pressCooldown  = 0f;
+
+            if (GameUI.Instance != null)
+            {
+                GameUI.Instance.ShowIndicator(GameUI.InteractType.Ninguno, false);
+                GameUI.Instance.ShowPanicUI(false);   // La barra violeta se oculta; la timing bar la reemplaza
+                GameUI.Instance.ShowRhythmIndicator(true);
+                GameUI.Instance.ShowFeedbackMessage("¡Presioná ESPACIO en la zona verde!", 2.5f);
+            }
 
             positionBeforeHiding = transform.position;
 
@@ -346,33 +382,24 @@ namespace CatacumbasWhitemore
 
             Collider2D col = GetComponent<Collider2D>();
             if (col != null) col.isTrigger = true;
-
-            // --- INICIA SOLO SI TIENES MÁS DE 15% DE PÁNICO ---
-            if (currentPanic > (maxPanic * 0.15f)) 
-            {
-                isPanicMinigameActive = true;
-                currentPanicPhase = PanicPhase.Hold;
-                phaseTimer = 0f;
-                minigameGlobalTimer = 0f;
-                
-                if (GameUI.Instance != null) 
-                {
-                    GameUI.Instance.ShowRhythmIndicator(true);
-                    GameUI.Instance.ShowFeedbackMessage("MANTÉN presionado ESPACIO...", 1.5f);
-                }
-            }
-            else
-            {
-                if (GameUI.Instance != null) GameUI.Instance.ShowFeedbackMessage($"Escondido. E para salir.");
-            }
         }
 
         private void Unhide()
         {
             isHiding = false;
-            
-            isPanicMinigameActive = false;
-            if (GameUI.Instance != null) GameUI.Instance.ShowRhythmIndicator(false);
+
+            // Resetear timing para la próxima vez
+            cursorPos     = 0f;
+            cursorDir     = 1f;
+            timeSinceHide = 0f;
+            canPressSpace = true;
+            pressCooldown = 0f;
+
+            if (GameUI.Instance != null) 
+            {
+                GameUI.Instance.ShowRhythmIndicator(false);
+                GameUI.Instance.ShowPanicUI(false);
+            }
 
             if (rb != null)
             {
@@ -384,13 +411,28 @@ namespace CatacumbasWhitemore
             transform.position = positionBeforeHiding;
 
             if (spriteRenderer != null) spriteRenderer.enabled = true;
-            if (lanternAuraObj != null) lanternAuraObj.SetActive(true);
-            if (lanternConeObj != null) lanternConeObj.SetActive(true);
+            bool shouldHaveFlashlight = LevelManager.Instance != null && LevelManager.Instance.TotalKeysCollected > 0;
+            if (lanternAuraObj != null) lanternAuraObj.SetActive(shouldHaveFlashlight);
+            if (lanternConeObj != null) lanternConeObj.SetActive(shouldHaveFlashlight);
 
             Collider2D col = GetComponent<Collider2D>();
             if (col != null) col.isTrigger = false;
 
             if (GameUI.Instance != null) GameUI.Instance.ShowIndicator(GameUI.InteractType.Escondite, true);
+        }
+
+        public void ForceExpelFromHiding()
+        {
+            if (!isHiding) return;
+
+            Unhide();
+
+            if (GameUI.Instance != null)
+            {
+                GameUI.Instance.ShowFeedbackMessage("¡Entraste en pánico y saliste corriendo del escondite!", 3.5f);
+            }
+
+            currentPanic = maxPanic; // Subir al máximo
         }
 
         private void MovePlayer()
@@ -669,6 +711,17 @@ namespace CatacumbasWhitemore
             cone.pointLightInnerRadius = lanternConeRadius * 0.12f;
             cone.pointLightOuterAngle = lanternConeAngle; 
             cone.pointLightInnerAngle = lanternConeAngle * 0.18f; 
+
+            // Apagar por defecto al iniciar (se enciende al agarrar la primera llave)
+            bool startWithFlashlight = LevelManager.Instance != null && LevelManager.Instance.TotalKeysCollected > 0;
+            lanternAuraObj.SetActive(startWithFlashlight);
+            lanternConeObj.SetActive(startWithFlashlight);
+        }
+
+        public void SetFlashlightActive(bool active)
+        {
+            if (lanternAuraObj != null) lanternAuraObj.SetActive(active && !isHiding);
+            if (lanternConeObj != null) lanternConeObj.SetActive(active && !isHiding);
         }
     }
 }

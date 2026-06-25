@@ -8,7 +8,7 @@ namespace CatacumbasWhitemore
         public static LevelManager Instance { get; private set; }
 
         [Header("Ajustes de Juego")]
-        [SerializeField] private int maxLives = 1;
+        [SerializeField] private int maxLives = 3;
         private int currentLives;
 
         [Header("Referencias de Entidades")]
@@ -49,6 +49,7 @@ namespace CatacumbasWhitemore
         [Tooltip("Tiempo de inmunidad temporal después de recibir un golpe (evita bucles de muerte).")]
         [SerializeField] private float invulnerabilityDuration = 2.0f;
         private float invulnerabilityEndTime = 0f;
+        private Vector3 playerRespawnPosition;
 
 
 
@@ -100,6 +101,7 @@ namespace CatacumbasWhitemore
             }
 
             currentLives = maxLives;
+            playerRespawnPosition = (playerSpawnPoint != null) ? playerSpawnPoint.position : (player != null ? player.transform.position : Vector3.zero);
             Time.timeScale = 1f; // Asegurar que el tiempo corra normalmente al inicio
 
             // Configurar dinámicamente la Puerta de Salida (ExitGate) en la posición de la puerta abierta donde sale el enemigo
@@ -145,6 +147,12 @@ namespace CatacumbasWhitemore
         {
             treasureKeys++;
             totalKeysCollected++;
+
+            if (player != null)
+            {
+                playerRespawnPosition = player.transform.position;
+            }
+
             if (GameUI.Instance != null)
             {
                 GameUI.Instance.UpdateTreasureKeysUI(treasureKeys);
@@ -179,6 +187,12 @@ namespace CatacumbasWhitemore
         public void CollectKey(KeyType keyType)
         {
             totalKeysCollected++;
+
+            if (player != null)
+            {
+                playerRespawnPosition = player.transform.position;
+            }
+
             if (keyType == KeyType.PrisonerKey)
             {
                 Debug.Log("¡Llave del Prisionero recolectada!");
@@ -231,9 +245,9 @@ namespace CatacumbasWhitemore
         private void ResetPositions()
         {
             // Resetear jugador
-            if (player != null && playerSpawnPoint != null)
+            if (player != null)
             {
-                player.transform.position = playerSpawnPoint.position;
+                player.transform.position = playerRespawnPosition;
                 
                 // Si el jugador tiene un Rigidbody2D, detener su inercia
                 Rigidbody2D rb = player.GetComponent<Rigidbody2D>();
@@ -414,6 +428,16 @@ namespace CatacumbasWhitemore
             }
 
             if (globalLight == null) return;
+
+            // Activar o desactivar la linterna del jugador según si tiene al menos una llave
+            if (player != null)
+            {
+                var pController = player.GetComponent<PlayerController>();
+                if (pController != null)
+                {
+                    pController.SetFlashlightActive(totalKeysCollected >= 1);
+                }
+            }
 
             if (flickerCoroutine != null)
             {

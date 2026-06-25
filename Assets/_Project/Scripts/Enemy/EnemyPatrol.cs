@@ -274,9 +274,20 @@ namespace CatacumbasWhitemore
             PlayerController player = playerTransform.GetComponent<PlayerController>();
             if (player != null && player.IsHiding)
             {
-                Wander();
-                if (GameUI.Instance != null) GameUI.Instance.UpdateDangerVignette(0f);
-                return;
+                float distToPlayer = Vector2.Distance(transform.position, playerTransform.position);
+                // Si el enemigo está muy cerca (<= 4.0 unidades) y el pánico del jugador es superior al 70%,
+                // el enemigo lo detecta en el escondite, lo expulsa y comienza la persecución directa.
+                if (distToPlayer <= 4.0f && player.CurrentPanic > 70f)
+                {
+                    player.ForceExpelFromHiding();
+                    isChasing = true;
+                }
+                else
+                {
+                    Wander();
+                    if (GameUI.Instance != null) GameUI.Instance.UpdateDangerVignette(0f);
+                    return;
+                }
             }
 
             isWandering = false; 
@@ -843,10 +854,10 @@ namespace CatacumbasWhitemore
 
             if (Time.time >= nextAttackTime)
             {
-                // Establecer un cooldown gigante para que ataque solo una vez (Muerte instantánea)
+                // Establecer un cooldown gigante para que ataque solo una vez en esta persecución (se resetea al reaparecer)
                 nextAttackTime = float.MaxValue; 
                 
-                // Detener al enemigo para que no siga deslizándose mientras te mata
+                // Detener al enemigo para que no siga deslizándose mientras te mata/golpea
                 if (rb != null) rb.linearVelocity = Vector2.zero;
                 speed = 0;
                 chaseSpeed = 0;
@@ -854,19 +865,29 @@ namespace CatacumbasWhitemore
 
                 if (LevelManager.Instance != null)
                 {
-                    // Llama a tu función de Game Over
-                    LevelManager.Instance.GameOver(); 
+                    // Restar una vida en lugar de causar muerte instantánea directa
+                    LevelManager.Instance.PlayerHit(); 
                 }
                 
                 // Cortar TODA la música de tensión del enemigo de inmediato
                 if (heartbeatAudioSource != null) heartbeatAudioSource.Stop();
                 if (ambientAudioSource != null) ambientAudioSource.Stop();
                 if (closeAudioSource != null) closeAudioSource.Stop();
+                hasTriggeredCloseTension = false;
             }
         }
 
         public void ResetToInitialPosition()
         {
+            nextAttackTime = 0f; // Resetear el cooldown de ataque para que pueda volver a atacar
+            isChasing = false;
+
+            // Cortar sonidos de tensión del enemigo al resetearse
+            if (heartbeatAudioSource != null) heartbeatAudioSource.Stop();
+            if (ambientAudioSource != null) ambientAudioSource.Stop();
+            if (closeAudioSource != null) closeAudioSource.Stop();
+            hasTriggeredCloseTension = false;
+
             if (gameObject.activeInHierarchy)
             {
                 StopAllCoroutines();
