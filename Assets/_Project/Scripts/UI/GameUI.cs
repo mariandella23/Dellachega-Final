@@ -1403,51 +1403,33 @@ namespace CatacumbasWhitemore
             notesImage = imgObj.AddComponent<Image>();
             notesImage.preserveAspect = true;
 
-            // Botón de continuar
+            // Botón de continuar (invisible, se vuelve bloque verde al pasar el cursor)
             GameObject btnObj = new GameObject("Button_NoteContinue");
             btnObj.layer = uiLayer;
             RectTransform btnRect = btnObj.AddComponent<RectTransform>();
-            btnRect.SetParent(notesPanelObj.transform, false);
-            btnRect.anchorMin = new Vector2(0.5f, 0.5f);
-            btnRect.anchorMax = new Vector2(0.5f, 0.5f);
+            btnRect.SetParent(notesImage.rectTransform, false);
+            btnRect.anchorMin = new Vector2(0.38f, 0.07f);
+            btnRect.anchorMax = new Vector2(0.62f, 0.18f);
             btnRect.pivot = new Vector2(0.5f, 0.5f);
-            btnRect.sizeDelta = new Vector2(180f, 45f);
-            btnRect.anchoredPosition = new Vector2(0f, -220f); // Abajo de la imagen de la nota
+            btnRect.offsetMin = Vector2.zero;
+            btnRect.offsetMax = Vector2.zero;
 
             Image btnImg = btnObj.AddComponent<Image>();
-            btnImg.color = new Color(0.16f, 0.15f, 0.18f, 1f);
-
-            Outline outline = btnObj.AddComponent<Outline>();
-            outline.effectColor = new Color(0.75f, 0.55f, 0.45f, 1f);
-            outline.effectDistance = new Vector2(2f, -2f);
+            btnImg.color = new Color(0f, 1f, 0f, 0f); // Totalmente transparente por defecto
 
             Button btn = btnObj.AddComponent<Button>();
+            btn.targetGraphic = btnImg;
             Navigation nav = new Navigation();
             nav.mode = Navigation.Mode.None;
             btn.navigation = nav;
 
             ColorBlock cb = btn.colors;
-            cb.normalColor = new Color(0.16f, 0.15f, 0.18f, 1f);
-            cb.highlightedColor = new Color(0.25f, 0.23f, 0.28f, 1f);
-            cb.pressedColor = new Color(0.1f, 0.09f, 0.11f, 1f);
-            cb.selectedColor = new Color(0.16f, 0.15f, 0.18f, 1f);
+            cb.normalColor = new Color(0f, 1f, 0f, 0f); // invisible
+            cb.highlightedColor = new Color(0.2f, 0.9f, 0.2f, 0.35f); // Bloque verde semitransparente
+            cb.pressedColor = new Color(0.1f, 0.7f, 0.1f, 0.5f); // Verde un poco más oscuro al presionar
+            cb.selectedColor = new Color(0f, 1f, 0f, 0f); // Evitar que se quede verde después del clic
+            cb.disabledColor = new Color(0f, 0f, 0f, 0f);
             btn.colors = cb;
-
-            GameObject txtObj = new GameObject("Text");
-            txtObj.layer = uiLayer;
-            RectTransform txtRect = txtObj.AddComponent<RectTransform>();
-            txtRect.SetParent(btnObj.transform, false);
-            txtRect.anchorMin = Vector2.zero;
-            txtRect.anchorMax = Vector2.one;
-            txtRect.offsetMin = Vector2.zero;
-            txtRect.offsetMax = Vector2.zero;
-
-            Text txt = txtObj.AddComponent<Text>();
-            txt.text = "CONTINUAR";
-            txt.font = FindDefaultFont();
-            txt.fontSize = 14;
-            txt.color = new Color(0.9f, 0.8f, 0.7f, 1f);
-            txt.alignment = TextAnchor.MiddleCenter;
 
             btn.onClick.AddListener(OnNotesContinueClicked);
 
@@ -1476,6 +1458,33 @@ namespace CatacumbasWhitemore
 
             if (notesImage != null) notesImage.sprite = noteSprite;
             notesCallback = callback;
+
+            if (notesPanelObj != null && notesImage != null)
+            {
+                Image panelImg = notesPanelObj.GetComponent<Image>();
+                RectTransform imgRect = notesImage.rectTransform;
+
+                if (noteSpriteName == "esconder")
+                {
+                    // Nota pequeña para esconderse: se ve el fondo del juego detrás
+                    if (panelImg != null) panelImg.color = new Color(0f, 0f, 0f, 0.75f);
+                    imgRect.anchorMin = new Vector2(0.5f, 0.5f);
+                    imgRect.anchorMax = new Vector2(0.5f, 0.5f);
+                    imgRect.pivot = new Vector2(0.5f, 0.5f);
+                    imgRect.anchoredPosition = new Vector2(0f, 30f);
+                    imgRect.sizeDelta = new Vector2(500f, 350f);
+                }
+                else
+                {
+                    // Notas a pantalla completa (mision, escapar, continuar)
+                    if (panelImg != null) panelImg.color = new Color(0f, 0f, 0f, 0f); // Transparente, la nota ya tiene fondo
+                    imgRect.anchorMin = Vector2.zero;
+                    imgRect.anchorMax = Vector2.one;
+                    imgRect.pivot = new Vector2(0.5f, 0.5f);
+                    imgRect.anchoredPosition = Vector2.zero;
+                    imgRect.sizeDelta = Vector2.zero;
+                }
+            }
 
             if (notesPanelObj != null) notesPanelObj.SetActive(true);
 
