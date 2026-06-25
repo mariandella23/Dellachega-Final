@@ -1409,14 +1409,14 @@ namespace CatacumbasWhitemore
             btnObj.layer = uiLayer;
             RectTransform btnRect = btnObj.AddComponent<RectTransform>();
             btnRect.SetParent(notesImage.rectTransform, false);
-            btnRect.anchorMin = new Vector2(0.37f, 0.10f);
-            btnRect.anchorMax = new Vector2(0.63f, 0.20f);
+            btnRect.anchorMin = new Vector2(0.36f, 0.08f);
+            btnRect.anchorMax = new Vector2(0.64f, 0.20f);
             btnRect.pivot = new Vector2(0.5f, 0.5f);
             btnRect.offsetMin = Vector2.zero;
             btnRect.offsetMax = Vector2.zero;
 
             Image btnImg = btnObj.AddComponent<Image>();
-            btnImg.color = new Color(0f, 1f, 0f, 0f); // Totalmente transparente por defecto
+            btnImg.color = Color.white; // Base blanca con opacidad completa para poder teñir correctamente
             btnImg.raycastTarget = true;
 
             Button btn = btnObj.AddComponent<Button>();
@@ -1426,11 +1426,11 @@ namespace CatacumbasWhitemore
             btn.navigation = nav;
 
             ColorBlock cb = btn.colors;
-            cb.normalColor = new Color(0f, 1f, 0f, 0f); // invisible
-            cb.highlightedColor = new Color(0.2f, 0.9f, 0.2f, 0.35f); // Bloque verde semitransparente
-            cb.pressedColor = new Color(0.1f, 0.7f, 0.1f, 0.5f); // Verde un poco más oscuro al presionar
-            cb.selectedColor = new Color(0f, 1f, 0f, 0f); // Evitar que se quede verde después del clic
-            cb.disabledColor = new Color(0f, 0f, 0f, 0f);
+            cb.normalColor = new Color(1f, 1f, 1f, 0f); // Transparente por defecto
+            cb.highlightedColor = new Color(0.2f, 0.9f, 0.2f, 0.45f); // Bloque verde semitransparente al pasar el mouse
+            cb.pressedColor = new Color(0.1f, 0.7f, 0.1f, 0.6f); // Verde más oscuro al presionar
+            cb.selectedColor = new Color(1f, 1f, 1f, 0f); // Transparente cuando está seleccionado para evitar quedarse verde
+            cb.disabledColor = new Color(1f, 1f, 1f, 0f);
             btn.colors = cb;
 
             btn.onClick.AddListener(OnNotesContinueClicked);
