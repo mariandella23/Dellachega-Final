@@ -11,20 +11,53 @@ namespace CatacumbasWhitemore
 
         [Tooltip("Multiplicador aplicado a la velocidad base cuando se corre.")]
         [SerializeField] private float sprintMultiplier = 1.6f;
+        
+        [Header("Ajustes de Stamina")]
+        public float maxStamina = 100f;
+        public float staminaDrainRate = 25f;
+        public float staminaRegenRate = 15f;
+        public float staminaRegenDelay = 1f;
+
+        private float currentStamina;
+        private float staminaRegenTimer;
+        private bool isExhausted = false;
+
+        [Header("Ajustes de Pánico")]
+        public float maxPanic = 100f;
+        public float panicIncreaseRate = 45f; 
+        public float panicRadius = 15f; 
+        
+        private float currentPanic = 0f;
+        public float CurrentPanic => currentPanic; 
+
+        // --- Variables de Mecánica de Pánico ---
+        private bool hasReachedPanicThreshold = false; // Define si ya se superó el 15%
+
+        // --- Variables del Sistema de Timing Bar (Zona Segura) ---
+        private float cursorPos = 0f;          // Posición del cursor, 0 a 1
+        private float cursorDir = 1f;          // Dirección: 1=derecha, -1=izquierda
+        private float cursorSpeed = 0.35f;     // Velocidad actual
+        private float safeZoneWidth = 0.5f;    // Ancho de la zona segura (0 a 1)
+        private const float safeZoneCenter = 0.5f; // Centro fijo
+        private float timeSinceHide = 0f;      // Tiempo dentro del escondite
+        private bool canPressSpace = true;     // Cooldown entre pulsaciones
+        private float pressCooldown = 0f;
+
+        // Claustrofobia pasiva: el jugador NUNCA puede quedarse para siempre
+        [SerializeField] private float claustrophobiaRate = 7.5f;
+        // Radio para detectar al enemigo y acelerar el cursor
+        [SerializeField] private float breathingEnemyRadius = 20f;
+        // Tiempo mínimo entre pulsaciones de ESPACIO
+        [SerializeField] private float pressCooldownDuration = 0.4f;
 
         public float SprintMultiplier => sprintMultiplier;
         public float RunSpeed => walkSpeed * sprintMultiplier;
 
         [Header("Ajustes de Linterna (Luz)")]
-        [Tooltip("Radio exterior del aura de luz alrededor del jugador (vida).")]
         [SerializeField] private float lanternAuraRadius = 2.0f;
-        [Tooltip("Intensidad del aura de luz.")]
         [SerializeField] private float lanternAuraIntensity = 0.45f;
-        [Tooltip("Radio exterior del cono de luz de la linterna.")]
         [SerializeField] private float lanternConeRadius = 5.0f;
-        [Tooltip("Intensidad del cono de luz.")]
         [SerializeField] private float lanternConeIntensity = 1.6f;
-        [Tooltip("Ángulo de apertura del cono de luz de la linterna.")]
         [SerializeField] private float lanternConeAngle = 85f;
 
         private Rigidbody2D rb;
@@ -42,15 +75,10 @@ namespace CatacumbasWhitemore
 
         private GameObject lanternAuraObj;
         private GameObject lanternConeObj;
-        private Vector2 lastMoveDir = Vector2.down; // Dirección inicial por defecto hacia abajo
-        private Vector3 positionBeforeHiding; // Almacenar la posición segura antes de entrar al escondite
+        private Vector2 lastMoveDir = Vector2.down; 
+        private Vector3 positionBeforeHiding; 
 
-        // Variables de cansancio (stamina)
-        private float currentStamina = 1.0f;
-        private float maxStamina = 1.0f;
-        private bool isExhausted = false;
-
-        // Variables de interacción de tesoros
+        // Variables de interacción
         private TreasureKey currentKeyInRange;
         private KeyItem currentKeyItemInRange;
         private TreasureChest currentChestInRange;
@@ -59,7 +87,6 @@ namespace CatacumbasWhitemore
 
         private void Awake()
         {
-            // Evitar duplicados: si ya existe otro PlayerController en este GameObject, destruir este y salir
             PlayerController[] controllers = GetComponents<PlayerController>();
             if (controllers.Length > 1 && controllers[0] != this)
             {
@@ -67,24 +94,18 @@ namespace CatacumbasWhitemore
                 return;
             }
 
-            // Auto-etiquetar al jugador para evitar fallas en la detección de colisiones de los enemigos
             gameObject.tag = "Player";
 
-            // Desvincular al jugador de cualquier padre al iniciar (evita bucles de físicas con la cámara)
-            if (transform.parent != null)
-            {
-                Debug.Log($"[PlayerController] Desvinculando al jugador de su padre '{transform.parent.name}' para evitar bucles.");
-                transform.SetParent(null);
-            }
+            if (transform.parent != null) transform.SetParent(null);
 
             rb = GetComponent<Rigidbody2D>();
             if (rb != null)
             {
-                rb.bodyType = RigidbodyType2D.Dynamic; // Forzar cuerpo dinámico para que las colisiones físicas sean activas y sólidas
-                rb.gravityScale = 0f; // Desactivar gravedad para movimiento top-down
-                rb.constraints = RigidbodyConstraints2D.FreezeRotation; // Evitar que el personaje gire físicamente
-                rb.interpolation = RigidbodyInterpolation2D.Interpolate; // Suavizar movimiento físico y evitar vibración/parpadeo de cámara
-                rb.collisionDetectionMode = CollisionDetectionMode2D.Continuous; // Evitar que el personaje atraviese paredes al correr rápido
+                rb.bodyType = RigidbodyType2D.Dynamic; 
+                rb.gravityScale = 0f; 
+                rb.constraints = RigidbodyConstraints2D.FreezeRotation; 
+                rb.interpolation = RigidbodyInterpolation2D.Interpolate; 
+                rb.collisionDetectionMode = CollisionDetectionMode2D.Continuous; 
             }
         }
 
@@ -92,111 +113,43 @@ namespace CatacumbasWhitemore
         {
             anim = GetComponent<Animator>();
             spriteRenderer = GetComponent<SpriteRenderer>();
-            if (spriteRenderer != null)
-            {
-                spriteRenderer.sortingOrder = 10; // Asegurar que el jugador se dibuje por encima de muros y suelos para evitar parpadeos de capa
-            }
+            if (spriteRenderer != null) spriteRenderer.sortingOrder = 10; 
+            
             Collider2D col = GetComponent<Collider2D>();
-            if (col != null)
-            {
-                col.isTrigger = false; // Asegurar que el colisionador sea físico y sólido (no trigger) al iniciar el juego
-            }
+            if (col != null) col.isTrigger = false; 
+            
             UnstuckPlayer();
-            RunRuntimeDiagnostics();
             SetupLanternLights();
+            currentStamina = maxStamina; 
+            currentPanic = 0f;
+            hasReachedPanicThreshold = false; // Se resetea al cargar escena
 
-            // Cargar el creador de colisiones de forma automática si no existe en la escena
             if (FindFirstObjectByType<CreadorColisionesRuntime>() == null)
             {
                 GameObject colManager = new GameObject("ColisionesManager_Auto");
                 colManager.AddComponent<CreadorColisionesRuntime>();
-                Debug.Log("[Colisiones] CreadorColisionesRuntime cargado automáticamente en escena.");
             }
 
-            // Cargar el inicializador de tesoros automáticamente si no existe en la escena
             if (FindFirstObjectByType<TreasureInitializer>() == null)
             {
                 GameObject treasureInit = new GameObject("TreasureInitializer_Auto");
                 treasureInit.AddComponent<TreasureInitializer>();
-                Debug.Log("[Tesoros] TreasureInitializer cargado en escena.");
             }
-        }
-
-        private void RunRuntimeDiagnostics()
-        {
-            Debug.Log("=== INICIANDO DIAGNÓSTICO DE COMPONENTES EN TIEMPO DE EJECUCIÓN ===");
-            Debug.Log($"[Jugador] GameObject: '{gameObject.name}', Tag: '{gameObject.tag}', Padre: '{(transform.parent != null ? transform.parent.name : "Ninguno")}', Posición: {transform.position}");
-            foreach (var comp in GetComponents<Component>())
-            {
-                if (comp != null)
-                {
-                    Debug.Log($" - Componente en Jugador: {comp.GetType().Name}");
-                }
-            }
-
-            Camera cam = Camera.main;
-            if (cam != null)
-            {
-                Debug.Log($"[Cámara] GameObject: '{cam.gameObject.name}', Tag: '{cam.gameObject.tag}', Padre: '{(cam.transform.parent != null ? cam.transform.parent.name : "Ninguno")}', Posición: {cam.transform.position}");
-                foreach (var comp in cam.GetComponents<Component>())
-                {
-                    if (comp != null)
-                    {
-                        Debug.Log($" - Componente en Cámara: {comp.GetType().Name}");
-                    }
-                }
-            }
-            else
-            {
-                Debug.LogError("[Cámara] ¡No se encontró ninguna Cámara Principal en la escena!");
-            }
-
-            GameObject enemy = GameObject.Find("Enemy");
-            if (enemy != null)
-            {
-                Debug.Log($"[Enemigo] GameObject: '{enemy.name}', Tag: '{enemy.tag}', Padre: '{(enemy.transform.parent != null ? enemy.transform.parent.name : "Ninguno")}', Posición: {enemy.transform.position}");
-                foreach (var comp in enemy.GetComponents<Component>())
-                {
-                    if (comp != null)
-                    {
-                        Debug.Log($" - Componente en Enemigo: {comp.GetType().Name}");
-                    }
-                }
-            }
-            else
-            {
-                Debug.LogWarning("[Enemigo] No se encontró el GameObject 'Enemy' en la escena.");
-            }
-
-            // 4. Analizar colisiones del Jugador en su posición de inicio
-            Collider2D pCol = GetComponent<Collider2D>();
-            if (pCol != null)
-            {
-                Collider2D[] overlaps = Physics2D.OverlapBoxAll(transform.position, pCol.bounds.size, 0f);
-                Debug.Log($"[Físicas] Colisionadores solapados con el Jugador ({overlaps.Length}) al iniciar:");
-                foreach (var ov in overlaps)
-                {
-                    if (ov.gameObject != gameObject)
-                    {
-                        Debug.Log($" - Solapado con: '{ov.gameObject.name}' (Tag: {ov.gameObject.tag}, Trigger: {ov.isTrigger}, Layer: {LayerMask.LayerToName(ov.gameObject.layer)})");
-                    }
-                }
-            }
-            else
-            {
-                Debug.LogError("[Físicas] ¡El jugador no tiene ningún Collider2D!");
-            }
-            Debug.Log("=================================================================");
         }
 
         private void Update()
         {
+            HandlePanic(); 
+
             if (isUIActive)
             {
-                // ... [código de UI activo] ...
+                if (Input.GetKeyDown(KeyCode.R))
+                {
+                    if (GameUI.Instance != null) GameUI.Instance.SaveEvidence();
+                }
+                return;
             }
 
-            // Detectar interacción con la tecla R (Llaves y Cofres)
             if (Input.GetKeyDown(KeyCode.R))
             {
                 if (currentKeyInRange != null)
@@ -224,40 +177,27 @@ namespace CatacumbasWhitemore
                         }
                         else
                         {
-                            if (GameUI.Instance != null)
-                            {
-                                GameUI.Instance.ShowIndicator(GameUI.InteractType.FaltaLlave, true);
-                            }
+                            if (GameUI.Instance != null) GameUI.Instance.ShowIndicator(GameUI.InteractType.FaltaLlave, true);
                         }
                     }
                 }
             }
 
-            // Detectar interacción con la tecla E (Escondites y Salida)
             if (Input.GetKeyDown(KeyCode.E))
             {
-                if (isHiding)
-                {
-                    Unhide();
-                }
+                if (isHiding) Unhide();
                 else if (isNearExitGate)
                 {
-                    if (LevelManager.Instance != null)
-                    {
-                        LevelManager.Instance.TryExit();
-                    }
+                    if (LevelManager.Instance != null) LevelManager.Instance.TryExit();
                 }
-                else if (currentHidingSpot != null)
-                {
-                    Hide();
-                }
+                else if (currentHidingSpot != null) Hide();
             }
 
             if (isHiding)
             {
                 movementInput = Vector2.zero;
                 isSprinting = false;
-                UpdateAnimation(); // Mantener animación Idle
+                UpdateAnimation(); 
                 return;
             }
 
@@ -267,81 +207,37 @@ namespace CatacumbasWhitemore
                 GameUI.Instance.UpdateIndicatorPosition(transform.position);
             }
 
-            // 1. Capturar entrada de movimiento (WASD / Flechas)
             movementInput.x = Input.GetAxisRaw("Horizontal");
             movementInput.y = Input.GetAxisRaw("Vertical");
 
-            // Guardar última dirección de movimiento si hay entrada
-            if (movementInput.sqrMagnitude > 0.001f)
-            {
-                lastMoveDir = movementInput;
-            }
+            if (movementInput.sqrMagnitude > 0.001f) lastMoveDir = movementInput;
 
-            // Rotar de forma suave el cono de la linterna hacia la dirección de movimiento
             if (lanternConeObj != null)
             {
-                // En URP 2D, el centro del cono de la luz apunta por defecto hacia arriba (+Y).
-                // Restamos 90 grados para alinear la rotación matemática de movimiento con la linterna.
                 float targetAngle = (Mathf.Atan2(lastMoveDir.y, lastMoveDir.x) * Mathf.Rad2Deg) - 90f;
                 float currentAngle = lanternConeObj.transform.eulerAngles.z;
                 float smoothedAngle = Mathf.LerpAngle(currentAngle, targetAngle, 12f * Time.deltaTime);
                 lanternConeObj.transform.rotation = Quaternion.Euler(0f, 0f, smoothedAngle);
             }
 
-            // Normalizar el vector de entrada para evitar que el movimiento diagonal sea más rápido
-            if (movementInput.sqrMagnitude > 1f)
-            {
-                movementInput.Normalize();
-            }
+            if (movementInput.sqrMagnitude > 1f) movementInput.Normalize();
 
-            // Detectar si se está presionando Shift izquierdo para correr y tiene estamina
-            bool wantsToSprint = Input.GetKey(KeyCode.LeftShift);
+            bool wantToSprint = Input.GetKey(KeyCode.LeftShift);
             bool isMoving = movementInput.sqrMagnitude > 0.001f;
 
-            if (wantsToSprint && isMoving && !isExhausted && currentStamina > 0f)
-            {
-                isSprinting = true;
-                currentStamina -= Time.deltaTime / 5.0f; // Se acaba en 5 segundos
-                if (currentStamina <= 0f)
-                {
-                    currentStamina = 0f;
-                    isExhausted = true;
-                    isSprinting = false;
-                }
-            }
-            else
-            {
-                isSprinting = false;
-                currentStamina += Time.deltaTime / 10.0f; // Se recarga en 10 segundos
-                if (currentStamina > 1.0f)
-                {
-                    currentStamina = 1.0f;
-                }
+            isSprinting = wantToSprint && !isExhausted && isMoving;
 
-                // Deja de estar agotado al recuperar al menos el 20% de la barra
-                if (isExhausted && currentStamina >= 0.2f)
-                {
-                    isExhausted = false;
-                }
-            }
+            HandleStamina();
 
-            // Actualizar la UI de Cansancio
-            if (GameUI.Instance != null)
-            {
-                GameUI.Instance.UpdateStaminaUI(currentStamina);
-            }
-
-            // 3. Voltear sprite (FlipX) según la dirección del movimiento horizontal
             if (movementInput.x < -0.001f)
             {
-                if (spriteRenderer != null) spriteRenderer.flipX = true; // Mirar a la izquierda
+                if (spriteRenderer != null) spriteRenderer.flipX = true; 
             }
             else if (movementInput.x > 0.001f)
             {
-                if (spriteRenderer != null) spriteRenderer.flipX = false; // Mirar a la derecha
+                if (spriteRenderer != null) spriteRenderer.flipX = false; 
             }
 
-            // 2. Controlar la animación en base a la entrada
             UpdateAnimation();
         }
 
@@ -360,6 +256,92 @@ namespace CatacumbasWhitemore
             MovePlayer();
         }
 
+        private void HandlePanic()
+        {
+            if (isHiding)
+            {
+                timeSinceHide += Time.deltaTime;
+
+                // ── 1. CLAUSTROFOBIA PASIVA ──────────────────────────────────────────
+                // El pánico sube siempre. El jugador NUNCA puede quedarse para siempre.
+                currentPanic += claustrophobiaRate * Time.deltaTime;
+
+                // ── 2. VELOCIDAD DEL CURSOR según enemigo ────────────────────────────
+                float enemySpeedBonus = 0f;
+                GameObject enemy = GameObject.FindWithTag("Enemy");
+                if (enemy != null)
+                {
+                    float dist = Vector2.Distance(transform.position, enemy.transform.position);
+                    if (dist <= breathingEnemyRadius)
+                    {
+                        float proximity = Mathf.Clamp01(1f - (dist / breathingEnemyRadius));
+                        enemySpeedBonus = proximity * 0.65f; // hasta +0.65 extra
+                    }
+                }
+                // Velocidad base aumenta con el tiempo (de 0.7f a 2.2f en 15s)
+                float baseSpeed = Mathf.Lerp(0.7f, 2.2f, Mathf.Clamp01(timeSinceHide / 15f));
+                cursorSpeed = baseSpeed + enemySpeedBonus;
+
+                // ── 3. ZONA SEGURA se achica con el tiempo (de 30% a 6% en 14s) ─────
+                safeZoneWidth = Mathf.Lerp(0.30f, 0.06f, Mathf.Clamp01(timeSinceHide / 14f));
+
+                // ── 4. MOVER EL CURSOR (rebota en los bordes) ───────────────────────
+                cursorPos += cursorDir * cursorSpeed * Time.deltaTime;
+                if (cursorPos >= 1f) { cursorPos = 1f; cursorDir = -1f; }
+                if (cursorPos <= 0f) { cursorPos = 0f; cursorDir =  1f; }
+
+                // ── 5. COOLDOWN entre pulsaciones ────────────────────────────────────
+                if (pressCooldown > 0f) { pressCooldown -= Time.deltaTime; canPressSpace = false; }
+                else                   { canPressSpace = true; }
+
+                // ── 6. INPUT DEL JUGADOR ─────────────────────────────────────────────
+                if (Input.GetKeyDown(KeyCode.Space) && canPressSpace)
+                {
+                    float safeMin = safeZoneCenter - safeZoneWidth * 0.5f;
+                    float safeMax = safeZoneCenter + safeZoneWidth * 0.5f;
+
+                    if (cursorPos >= safeMin && cursorPos <= safeMax)
+                    {
+                        // ✅ Acertó: en la zona segura. Más al centro = más calma
+                        float precision = 1f - (Mathf.Abs(cursorPos - safeZoneCenter) / (safeZoneWidth * 0.5f));
+                        float calmAmount = Mathf.Lerp(6f, 18f, precision);
+                        currentPanic -= calmAmount;
+                        if (GameUI.Instance != null) GameUI.Instance.ShowTimingFeedback(true);
+                    }
+                    else
+                    {
+                        // ❌ Falló: fuera de la zona segura
+                        currentPanic += 30f;
+                        if (GameUI.Instance != null) GameUI.Instance.ShowTimingFeedback(false);
+                    }
+
+                    pressCooldown = pressCooldownDuration;
+                }
+
+                // ── 7. ACTUALIZAR UI DE LA BARRA ─────────────────────────────────────
+                if (GameUI.Instance != null)
+                    GameUI.Instance.UpdateTimingBar(cursorPos, safeZoneCenter, safeZoneWidth);
+
+                // ── 8. EXPULSIÓN SI PÁNICO AL 100% ───────────────────────────────────
+                if (currentPanic >= maxPanic)
+                {
+                    ForceExpelFromHiding();
+                    return;
+                }
+            }
+            else
+            {
+                // Fuera del escondite: el pánico baja lentamente
+                currentPanic -= (panicIncreaseRate * 0.15f) * Time.deltaTime;
+            }
+
+            if (currentPanic >= (maxPanic * 0.15f)) hasReachedPanicThreshold = true;
+            float minimumPanic = hasReachedPanicThreshold ? (maxPanic * 0.15f) : 0f;
+            currentPanic = Mathf.Clamp(currentPanic, minimumPanic, maxPanic);
+
+            if (GameUI.Instance != null) GameUI.Instance.UpdatePanicUI(currentPanic / maxPanic);
+        }
+
         private void Hide()
         {
             isHiding = true;
@@ -369,13 +351,24 @@ namespace CatacumbasWhitemore
             }
             movementInput = Vector2.zero;
             isSprinting = false;
-            
-           if (GameUI.Instance != null)
+
+            // Reiniciar el sistema de timing bar
+            cursorPos      = 0f;
+            cursorDir      = 1f;
+            cursorSpeed    = 0.45f;
+            safeZoneWidth  = 0.35f;
+            timeSinceHide  = 0f;
+            canPressSpace  = true;
+            pressCooldown  = 0f;
+
+            if (GameUI.Instance != null)
             {
                 GameUI.Instance.ShowIndicator(GameUI.InteractType.Ninguno, false);
+                GameUI.Instance.ShowPanicUI(false);   // La barra violeta se oculta; la timing bar la reemplaza
+                GameUI.Instance.ShowRhythmIndicator(true);
+                GameUI.Instance.ShowFeedbackMessage("¡Presioná ESPACIO en la zona verde!", 2.5f);
             }
 
-            // Guardar la posición segura antes de esconderse para no quedar atascado dentro del objeto sólido al salir
             positionBeforeHiding = transform.position;
 
             Vector3 targetHidingPos = currentHidingSpot.GetHidingPosition();
@@ -388,33 +381,12 @@ namespace CatacumbasWhitemore
             }
             transform.position = targetHidingPos;
 
-            // Hacer que el personaje desaparezca físicamente de la escena
-            if (spriteRenderer != null)
-            {
-                spriteRenderer.enabled = false;
-            }
+            if (spriteRenderer != null) spriteRenderer.enabled = false;
+            if (lanternAuraObj != null) lanternAuraObj.SetActive(false);
+            if (lanternConeObj != null) lanternConeObj.SetActive(false);
 
-            // Apagar las luces de la linterna y del aura mientras está escondido
-            if (lanternAuraObj != null)
-            {
-                lanternAuraObj.SetActive(false);
-            }
-            if (lanternConeObj != null)
-            {
-                lanternConeObj.SetActive(false);
-            }
-
-            // Hacer el collider trigger para pasar a través y evitar colisiones físicas
             Collider2D col = GetComponent<Collider2D>();
-            if (col != null)
-            {
-                col.isTrigger = true;
-            }
-
-            if (GameUI.Instance != null)
-            {
-                GameUI.Instance.ShowFeedbackMessage($"Escondido en {currentHidingSpot.spotName}. Presiona E para salir.");
-            }
+            if (col != null) col.isTrigger = true;
         }
 
         private void Unhide()
@@ -425,7 +397,19 @@ namespace CatacumbasWhitemore
                 currentHidingSpot.SetHidingState(false);
             }
 
-            // Regresar al jugador a la posición segura que tenía antes de esconderse (fuera del colisionador sólido)
+            // Resetear timing para la próxima vez
+            cursorPos     = 0f;
+            cursorDir     = 1f;
+            timeSinceHide = 0f;
+            canPressSpace = true;
+            pressCooldown = 0f;
+
+            if (GameUI.Instance != null) 
+            {
+                GameUI.Instance.ShowRhythmIndicator(false);
+                GameUI.Instance.ShowPanicUI(false);
+            }
+
             if (rb != null)
             {
                 #pragma warning disable 0618
@@ -435,46 +419,36 @@ namespace CatacumbasWhitemore
             }
             transform.position = positionBeforeHiding;
 
-            // Hacer que el personaje aparezca de nuevo en la escena
-            if (spriteRenderer != null)
-            {
-                spriteRenderer.enabled = true;
-            }
-            
+            if (spriteRenderer != null) spriteRenderer.enabled = true;
+            bool shouldHaveFlashlight = LevelManager.Instance != null && LevelManager.Instance.TotalKeysCollected > 0;
+            if (lanternAuraObj != null) lanternAuraObj.SetActive(shouldHaveFlashlight);
+            if (lanternConeObj != null) lanternConeObj.SetActive(shouldHaveFlashlight);
 
-            // Encender de nuevo la linterna y el aura del jugador
-            if (lanternAuraObj != null)
-            {
-                lanternAuraObj.SetActive(true);
-            }
-            if (lanternConeObj != null)
-            {
-                lanternConeObj.SetActive(true);
-            }
-
-            // Restaurar colisión física
             Collider2D col = GetComponent<Collider2D>();
-            if (col != null)
-            {
-                col.isTrigger = false;
-            }
+            if (col != null) col.isTrigger = false;
+
+            if (GameUI.Instance != null) GameUI.Instance.ShowIndicator(GameUI.InteractType.Escondite, true);
+        }
+
+        public void ForceExpelFromHiding()
+        {
+            if (!isHiding) return;
+
+            Unhide();
 
             if (GameUI.Instance != null)
             {
-                GameUI.Instance.ShowIndicator(GameUI.InteractType.Escondite, true);
+                GameUI.Instance.ShowFeedbackMessage("¡Entraste en pánico y saliste corriendo del escondite!", 3.5f);
             }
+
+            currentPanic = maxPanic; // Subir al máximo
         }
 
         private void MovePlayer()
         {
             float currentSpeed = walkSpeed;
+            if (isSprinting) currentSpeed *= sprintMultiplier;
 
-            if (isSprinting)
-            {
-                currentSpeed *= sprintMultiplier;
-            }
-
-            // Mover el Rigidbody2D de forma suave y física
             Vector2 targetPosition = rb.position + movementInput * (currentSpeed * Time.fixedDeltaTime);
             rb.MovePosition(targetPosition);
         }
@@ -484,17 +458,10 @@ namespace CatacumbasWhitemore
             if (anim == null) return;
 
             bool isMoving = movementInput.sqrMagnitude > 0.001f;
-
             if (isMoving)
             {
-                if (isSprinting)
-                {
-                    ChangeAnimationState("Player_Run");
-                }
-                else
-                {
-                    ChangeAnimationState("Player_Walk");
-                }
+                if (isSprinting) ChangeAnimationState("Player_Run");
+                else ChangeAnimationState("Player_Walk");
             }
             else
             {
@@ -502,29 +469,54 @@ namespace CatacumbasWhitemore
             }
         }
 
+        private void HandleStamina()
+        {
+            if (isSprinting)
+            {
+                currentStamina -= staminaDrainRate * Time.deltaTime;
+                staminaRegenTimer = 0f; 
+
+                if (currentStamina <= 0f)
+                {
+                    currentStamina = 0f;
+                    isExhausted = true;
+                    isSprinting = false;
+                    
+                    if (GameUI.Instance != null) GameUI.Instance.ShowFeedbackMessage("¡Exhausto! Debes descansar.", 2f);
+                }
+            }
+            else
+            {
+                staminaRegenTimer += Time.deltaTime;
+                if (staminaRegenTimer >= staminaRegenDelay)
+                {
+                    currentStamina += staminaRegenRate * Time.deltaTime;
+                    if (currentStamina >= maxStamina)
+                    {
+                        currentStamina = maxStamina;
+                        isExhausted = false;
+                    }
+                }
+            }
+
+            if (GameUI.Instance != null) GameUI.Instance.UpdateStaminaUI(currentStamina / maxStamina, isExhausted);
+        } 
+
         private void ChangeAnimationState(string newState)
         {
-            // Evitar reiniciar la animación en cada frame si ya se está reproduciendo
             if (currentAnimState == newState) return;
-
             anim.Play(newState);
             currentAnimState = newState;
         }
 
-        // DETECCION DE COLISIONES Y TRIGGERS
         private void OnTriggerEnter2D(Collider2D other)
         {
             if (isHiding) return;
 
-            // Colisionar con el enemigo
             if (other.CompareTag("Enemy"))
             {
-                if (LevelManager.Instance != null)
-                {
-                    LevelManager.Instance.PlayerHit();
-                }
+                if (LevelManager.Instance != null) LevelManager.Instance.PlayerHit();
             }
-            // Llegar a la puerta de salida (Ossuary Gate)
             else if (other.CompareTag("ExitGate"))
             {
                 isNearExitGate = true;
@@ -535,15 +527,11 @@ namespace CatacumbasWhitemore
                 }
             }
 
-            // Detectar escondites
             HidingSpot spot = other.GetComponent<HidingSpot>();
             if (spot != null)
             {
                 currentHidingSpot = spot;
-                if (GameUI.Instance != null)
-                {
-                    GameUI.Instance.ShowIndicator(GameUI.InteractType.Escondite, true);
-                }
+                if (GameUI.Instance != null) GameUI.Instance.ShowIndicator(GameUI.InteractType.Escondite, true);
             }
         }
 
@@ -553,11 +541,7 @@ namespace CatacumbasWhitemore
             if (spot != null && currentHidingSpot == spot)
             {
                 currentHidingSpot = null;
-                
-                if (GameUI.Instance != null)
-                {
-                    GameUI.Instance.ShowIndicator(GameUI.InteractType.Ninguno, false);
-                }
+                if (GameUI.Instance != null) GameUI.Instance.ShowIndicator(GameUI.InteractType.Ninguno, false);
             }
             else if (other.CompareTag("ExitGate"))
             {
@@ -573,14 +557,9 @@ namespace CatacumbasWhitemore
         private void OnCollisionEnter2D(Collision2D other)
         {
             if (isHiding) return;
-
-            // Colisionar físicamente con el enemigo (por si no es Trigger)
             if (other.gameObject.CompareTag("Enemy"))
             {
-                if (LevelManager.Instance != null)
-                {
-                    LevelManager.Instance.PlayerHit();
-                }
+                if (LevelManager.Instance != null) LevelManager.Instance.PlayerHit();
             }
         }
 
@@ -589,7 +568,6 @@ namespace CatacumbasWhitemore
             Collider2D pCol = GetComponent<Collider2D>();
             if (pCol == null) return;
 
-            // Comprobar si está solapado con algún colisionador sólido (no trigger)
             Collider2D[] overlaps = Physics2D.OverlapBoxAll(transform.position, pCol.bounds.size, 0f);
             bool isStuck = false;
             foreach (var ov in overlaps)
@@ -603,8 +581,6 @@ namespace CatacumbasWhitemore
 
             if (isStuck)
             {
-                Debug.LogWarning("[PlayerController] ¡Jugador atascado en colisionador sólido al iniciar! Buscando una posición libre...");
-                // Buscar en espiral alrededor de la posición actual
                 Vector2 originalPos = transform.position;
                 float step = 0.5f;
                 for (int r = 1; r <= 15; r++)
@@ -614,7 +590,6 @@ namespace CatacumbasWhitemore
                         float rad = angle * Mathf.Deg2Rad;
                         Vector2 candidatePos = originalPos + new Vector2(Mathf.Cos(rad), Mathf.Sin(rad)) * (r * step);
                         
-                        // Comprobar si la posición candidata está libre
                         Collider2D[] candidateOverlaps = Physics2D.OverlapBoxAll(candidatePos, pCol.bounds.size, 0f);
                         bool candidateStuck = false;
                         foreach (var cov in candidateOverlaps)
@@ -628,12 +603,8 @@ namespace CatacumbasWhitemore
 
                         if (!candidateStuck)
                         {
-                            Debug.Log($"[PlayerController] Posición libre encontrada en {candidatePos}. Teletransportando para evitar eyección física...");
                             transform.position = candidatePos;
-                            if (rb != null)
-                            {
-                                rb.position = candidatePos;
-                            }
+                            if (rb != null) rb.position = candidatePos;
                             return;
                         }
                     }
@@ -661,14 +632,7 @@ namespace CatacumbasWhitemore
         public void SetNearKey(TreasureKey key)
         {
             currentKeyInRange = key;
-            if (GameUI.Instance != null)
-            {
-                GameUI.Instance.ShowFeedbackMessage("");
-            }
-            if (GameUI.Instance != null)
-            {
-                GameUI.Instance.ShowIndicator(GameUI.InteractType.Llave, true);
-            }
+            if (GameUI.Instance != null) GameUI.Instance.ShowIndicator(GameUI.InteractType.Llave, true);
         }
 
         public void RemoveNearKey(TreasureKey key)
@@ -683,11 +647,7 @@ namespace CatacumbasWhitemore
         public void SetNearKeyItem(KeyItem keyItem)
         {
             currentKeyItemInRange = keyItem;
-            if (GameUI.Instance != null)
-            {
-                GameUI.Instance.ShowFeedbackMessage("");
-                GameUI.Instance.ShowIndicator(GameUI.InteractType.Llave, true);
-            }
+            if (GameUI.Instance != null) GameUI.Instance.ShowIndicator(GameUI.InteractType.Llave, true);
         }
 
         public void RemoveNearKeyItem(KeyItem keyItem)
@@ -702,14 +662,7 @@ namespace CatacumbasWhitemore
         public void SetNearChest(TreasureChest chest)
         {
             currentChestInRange = chest;
-            if (GameUI.Instance != null)
-            {
-                GameUI.Instance.ShowFeedbackMessage("");
-            }
-            if (GameUI.Instance != null)
-            {
-                GameUI.Instance.ShowIndicator(GameUI.InteractType.Llave, true);
-            }
+            if (GameUI.Instance != null) GameUI.Instance.ShowIndicator(GameUI.InteractType.Llave, true);
         }
 
         public void RemoveNearChest(TreasureChest chest)
@@ -720,22 +673,21 @@ namespace CatacumbasWhitemore
                 if (GameUI.Instance != null) GameUI.Instance.ShowIndicator(GameUI.InteractType.Ninguno, false);
             }
         }
+
         private void SetupLanternLights()
         {
-            // 1. Buscar y oscurecer la luz global en la escena
             var allLights = FindObjectsByType<UnityEngine.Rendering.Universal.Light2D>(FindObjectsSortMode.None);
             bool hasGlobal = false;
             foreach (var l in allLights)
             {
                 if (l != null && l.lightType == UnityEngine.Rendering.Universal.Light2D.LightType.Global)
                 {
-                    l.intensity = 0.7f; // Brillo inicial alto
-                    l.color = Color.white; // Luz blanca
+                    l.intensity = 0.7f; 
+                    l.color = Color.white; 
                     hasGlobal = true;
                 }
             }
 
-            // Si no existiera una luz global por defecto, la creamos
             if (!hasGlobal)
             {
                 GameObject glObj = new GameObject("Global Light 2D");
@@ -745,31 +697,40 @@ namespace CatacumbasWhitemore
                 gl.color = Color.white;
             }
 
-            // 2. Crear luz de Aura (360 grados) alrededor de Edmund
             lanternAuraObj = new GameObject("PlayerLanternAura");
             lanternAuraObj.transform.SetParent(transform);
             lanternAuraObj.transform.localPosition = new Vector3(0f, 0f, 0f);
 
             var aura = lanternAuraObj.AddComponent<UnityEngine.Rendering.Universal.Light2D>();
             aura.lightType = UnityEngine.Rendering.Universal.Light2D.LightType.Point;
-            aura.color = new Color(1f, 0.92f, 0.8f); // Luz cálida y suave
+            aura.color = new Color(1f, 0.92f, 0.8f); 
             aura.intensity = lanternAuraIntensity;
             aura.pointLightOuterRadius = lanternAuraRadius;
             aura.pointLightInnerRadius = lanternAuraRadius * 0.15f;
 
-            // 3. Crear el Cono de la Linterna (Spotlight direccional)
             lanternConeObj = new GameObject("PlayerLanternCone");
             lanternConeObj.transform.SetParent(transform);
             lanternConeObj.transform.localPosition = new Vector3(0f, 0f, 0f);
 
             var cone = lanternConeObj.AddComponent<UnityEngine.Rendering.Universal.Light2D>();
             cone.lightType = UnityEngine.Rendering.Universal.Light2D.LightType.Point;
-            cone.color = new Color(1f, 0.95f, 0.85f); // Luz cálida intensa de linterna
+            cone.color = new Color(1f, 0.95f, 0.85f); 
             cone.intensity = lanternConeIntensity;
             cone.pointLightOuterRadius = lanternConeRadius;
             cone.pointLightInnerRadius = lanternConeRadius * 0.12f;
-            cone.pointLightOuterAngle = lanternConeAngle; // Ángulo del cono de luz
-            cone.pointLightInnerAngle = lanternConeAngle * 0.18f; // Suavizado de bordes
+            cone.pointLightOuterAngle = lanternConeAngle; 
+            cone.pointLightInnerAngle = lanternConeAngle * 0.18f; 
+
+            // Apagar por defecto al iniciar (se enciende al agarrar la primera llave)
+            bool startWithFlashlight = LevelManager.Instance != null && LevelManager.Instance.TotalKeysCollected > 0;
+            lanternAuraObj.SetActive(startWithFlashlight);
+            lanternConeObj.SetActive(startWithFlashlight);
+        }
+
+        public void SetFlashlightActive(bool active)
+        {
+            if (lanternAuraObj != null) lanternAuraObj.SetActive(active && !isHiding);
+            if (lanternConeObj != null) lanternConeObj.SetActive(active && !isHiding);
         }
     }
 }

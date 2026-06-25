@@ -56,24 +56,41 @@ namespace CatacumbasWhitemore
         [Tooltip("Tiempo de enfriamiento entre ataques.")]
         [SerializeField] private float attackCooldown = 1.5f;
 
-        [Header("Música de Tensión Dinámica")]
-        [Tooltip("Clip de música que sonará y cambiará de volumen según la distancia.")]
-        [SerializeField] private AudioClip tensionMusicClip;
+        [Header("Música y Sonidos de Tensión")]
+        [Tooltip("Aparicion Enemigo.mp3: Suena solo una vez al aparecer.")]
+        [SerializeField] private AudioClip spawnSoundClip;
+        
+        [Tooltip("AmbienciaEnemigoDefault.mp3: Loop constante de fondo tras la aparición.")]
+        [SerializeField] private AudioClip ambientLoopClip;
+        
+        [Tooltip("Enemigo Cerca.mp3: Stinger/susto que se dispara al acercarse mucho.")]
+        [SerializeField] private AudioClip closeTensionClip;
+        
+        [Tooltip("Corazon.mp3: Loop cuyo volumen depende de la distancia.")]
+        [SerializeField] private AudioClip heartbeatClip;
 
-        [Tooltip("Distancia a la que la música alcanzará su volumen máximo.")]
-        [SerializeField] private float minTensionDistance = 3.0f;
+        [Header("Ajustes de Distancia de Audio")]
+        [Tooltip("Distancia a la que salta el susto de 'Enemigo Cerca'.")]
+        [SerializeField] private float closeTensionTriggerDistance = 6.0f;
 
-        [Tooltip("Distancia a la que la música quedará en silencio.")]
-        [SerializeField] private float maxTensionDistance = 15.0f;
+        [Tooltip("Distancia a la que el corazón alcanzará su volumen máximo.")]
+        [SerializeField] private float minHeartbeatDistance = 3.0f;
 
-        [Tooltip("Volumen base de la música cuando el enemigo está lejos.")]
-        [SerializeField] private float baselineTensionVolume = 0.15f;
+        [Tooltip("Distancia a la que el corazón quedará en silencio.")]
+        [SerializeField] private float maxHeartbeatDistance = 15.0f;
 
-        [Tooltip("Volumen máximo de la música de tensión.")]
-        [SerializeField] private float maxTensionVolume = 0.8f;
+        [Tooltip("Volumen máximo del latido de corazón.")]
+        [SerializeField] private float maxHeartbeatVolume = 0.8f;
+
+        // Nuevos AudioSources
+        private AudioSource spawnAudioSource;
+        private AudioSource ambientAudioSource;
+        private AudioSource closeAudioSource;
+        private AudioSource heartbeatAudioSource;
+
+        private bool hasTriggeredCloseTension = false;
 
         private Vector2 target;
-        private AudioSource tensionAudioSource;
         private SpriteRenderer spriteRenderer;
         private Animator anim;
         private Transform playerTransform;
@@ -148,17 +165,25 @@ namespace CatacumbasWhitemore
             InitializeDirections();
             enemyCollider = GetComponent<Collider2D>();
 
-            // Configurar AudioSource para música de tensión
-            tensionAudioSource = gameObject.AddComponent<AudioSource>();
-            tensionAudioSource.clip = tensionMusicClip;
-            tensionAudioSource.loop = true;
-            tensionAudioSource.playOnAwake = false;
-            tensionAudioSource.volume = 0f;
+            // --- INICIALIZACIÓN DE AUDIO ---
+            spawnAudioSource = gameObject.AddComponent<AudioSource>();
+            spawnAudioSource.playOnAwake = false;
 
-            if (tensionMusicClip == null)
-            {
-                Debug.LogWarning("[Audio] No se ha asignado un clip de música de tensión en EnemyPatrol.");
-            }
+            ambientAudioSource = gameObject.AddComponent<AudioSource>();
+            ambientAudioSource.loop = true;
+            ambientAudioSource.playOnAwake = false;
+            ambientAudioSource.volume = 0.5f; // Ajusta a gusto
+
+            closeAudioSource = gameObject.AddComponent<AudioSource>();
+            closeAudioSource.playOnAwake = false;
+
+            heartbeatAudioSource = gameObject.AddComponent<AudioSource>();
+            heartbeatAudioSource.clip = heartbeatClip;
+            heartbeatAudioSource.loop = true;
+            heartbeatAudioSource.playOnAwake = false;
+            heartbeatAudioSource.volume = 0f;
+            // -------------------------------
+
             if (enemyCollider == null)
             {
                 enemyCollider = gameObject.AddComponent<BoxCollider2D>();
@@ -222,7 +247,7 @@ namespace CatacumbasWhitemore
         private void Update()
         {
             UpdateSpeedMultiplier();
-            UpdateTensionMusic();
+            UpdateAudio();
 
             if (isDelayed)
             {
@@ -249,9 +274,20 @@ namespace CatacumbasWhitemore
             PlayerController player = playerTransform.GetComponent<PlayerController>();
             if (player != null && player.IsHiding)
             {
-                Wander();
-                if (GameUI.Instance != null) GameUI.Instance.UpdateDangerVignette(0f);
-                return;
+                float distToPlayer = Vector2.Distance(transform.position, playerTransform.position);
+                // Si el enemigo está muy cerca (<= 4.0 unidades) y el pánico del jugador es superior al 70%,
+                // el enemigo lo detecta en el escondite, lo expulsa y comienza la persecución directa.
+                if (distToPlayer <= 4.0f && player.CurrentPanic > 70f)
+                {
+                    player.ForceExpelFromHiding();
+                    isChasing = true;
+                }
+                else
+                {
+                    Wander();
+                    if (GameUI.Instance != null) GameUI.Instance.UpdateDangerVignette(0f);
+                    return;
+                }
             }
 
             isWandering = false; 
@@ -302,46 +338,53 @@ namespace CatacumbasWhitemore
             }
         }
 
-        private void UpdateTensionMusic()
+        private void UpdateAudio()
         {
-            if (tensionAudioSource == null || tensionMusicClip == null) return;
+            if (isDelayed || playerTransform == null) return;
 
-            float targetVolume = 0f;
+            float distance = Vector2.Distance(transform.position, playerTransform.position);
 
-            if (!isDelayed && playerTransform != null)
+            // 1. LATIDOS DE CORAZÓN (Loop Dinámico)
+            if (heartbeatClip != null)
             {
-                float distance = Vector2.Distance(transform.position, playerTransform.position);
-                if (distance <= minTensionDistance)
+                float targetVolume = 0f;
+
+                if (distance <= minHeartbeatDistance) targetVolume = maxHeartbeatVolume;
+                else if (distance < maxHeartbeatDistance)
                 {
-                    targetVolume = maxTensionVolume;
+                    float t = (maxHeartbeatDistance - distance) / (maxHeartbeatDistance - minHeartbeatDistance);
+                    targetVolume = Mathf.Lerp(0f, maxHeartbeatVolume, t);
                 }
-                else if (distance >= maxTensionDistance)
-                {
-                    targetVolume = baselineTensionVolume;
-                }
-                else
-                {
-                    // Interpolación de volumen suave entre la base y el máximo
-                    float t = (maxTensionDistance - distance) / (maxTensionDistance - minTensionDistance);
-                    targetVolume = Mathf.Lerp(baselineTensionVolume, maxTensionVolume, t);
-                }
+
+                if (targetVolume > 0.005f && !heartbeatAudioSource.isPlaying) heartbeatAudioSource.Play();
+                
+                heartbeatAudioSource.volume = Mathf.MoveTowards(heartbeatAudioSource.volume, targetVolume, Time.deltaTime * 1.5f);
+
+                if (heartbeatAudioSource.volume <= 0.001f && heartbeatAudioSource.isPlaying) heartbeatAudioSource.Pause();
             }
 
-            // Reproducir música si se requiere volumen y está en pausa o detenida
-            if (targetVolume > 0.005f && !tensionAudioSource.isPlaying)
+            // 2. ENEMIGO CERCA (Susto / Alerta para esconderse)
+            if (closeTensionClip != null)
             {
-                tensionAudioSource.Play();
+                if (distance <= closeTensionTriggerDistance && !hasTriggeredCloseTension)
+                {
+                    // Reproducir como un clip normal en lugar de OneShot para poder detenerlo
+                    closeAudioSource.clip = closeTensionClip;
+                    closeAudioSource.Play();
+                    hasTriggeredCloseTension = true;
+                }
+                // Damos un margen (+2.0f) para resetear el trigger. 
+                else if (distance > closeTensionTriggerDistance + 2.0f) 
+                {
+                    // Si el sonido sigue sonando cuando se aleja, lo cortamos
+                    if (hasTriggeredCloseTension)
+                    {
+                        closeAudioSource.Stop();
+                        hasTriggeredCloseTension = false;
+                    }
+                }
             }
-
-            // Interpolación de volumen suave
-            tensionAudioSource.volume = Mathf.MoveTowards(tensionAudioSource.volume, targetVolume, Time.deltaTime * 1.5f);
-
-            // Pausar si queda completamente en silencio para conservar recursos de CPU
-            if (tensionAudioSource.volume <= 0.001f && tensionAudioSource.isPlaying)
-            {
-                tensionAudioSource.Pause();
-            }
-        }
+        } // ¡Esta es la llave que probablemente se había borrado accidentalmente!
 
         private void InitializeDirections()
         {
@@ -502,7 +545,7 @@ namespace CatacumbasWhitemore
                 if (rb != null)
                 {
                     #pragma warning disable 0618
-                    rb.velocity = Vector2.zero;
+                    rb.linearVelocity = Vector2.zero;
                     #pragma warning restore 0618
                 }
                 return;
@@ -521,7 +564,6 @@ namespace CatacumbasWhitemore
             }
             else
             {
-                // Comprobar si el jugador está en rango de detección y no escondido
                 bool playerDetectable = false;
                 if (playerTransform != null)
                 {
@@ -529,7 +571,17 @@ namespace CatacumbasWhitemore
                     if (player != null && !player.IsHiding)
                     {
                         float distToPlayer = Vector2.Distance(transform.position, playerTransform.position);
-                        if (distToPlayer <= detectionRange)
+                        
+                        // El rango base es detectionRange
+                        float currentDetectionRange = detectionRange;
+                        
+                        // Aumentar rango si el pánico es superior a 80
+                        if (player.CurrentPanic > 80f) 
+                        {
+                            currentDetectionRange += 5.0f; // Ampliamos el rango de detección[cite: 9]
+                        }
+                        
+                        if (distToPlayer <= currentDetectionRange)
                         {
                             playerDetectable = true;
                         }
@@ -652,12 +704,12 @@ namespace CatacumbasWhitemore
                 Vector2 finalDirection = GetSteeringDirection(moveTarget, currentSpeed);
 
                 #pragma warning disable 0618
-                rb.velocity = finalDirection * currentSpeed;
+                rb.linearVelocity = finalDirection * currentSpeed;
                 #pragma warning restore 0618
 
                 // Voltear sprite según la dirección de la velocidad física
                 #pragma warning disable 0618
-                float vx = rb.velocity.x;
+                float vx = rb.linearVelocity.x;
                 #pragma warning restore 0618
                 if (vx < -0.05f)
                 {
@@ -671,7 +723,7 @@ namespace CatacumbasWhitemore
             else if (rb != null)
             {
                 #pragma warning disable 0618
-                rb.velocity = Vector2.zero;
+                rb.linearVelocity = Vector2.zero;
                 #pragma warning restore 0618
             }
         }
@@ -802,17 +854,40 @@ namespace CatacumbasWhitemore
 
             if (Time.time >= nextAttackTime)
             {
-                nextAttackTime = Time.time + attackCooldown;
+                // Establecer un cooldown gigante para que ataque solo una vez en esta persecución (se resetea al reaparecer)
+                nextAttackTime = float.MaxValue; 
                 
+                // Detener al enemigo para que no siga deslizándose mientras te mata/golpea
+                if (rb != null) rb.linearVelocity = Vector2.zero;
+                speed = 0;
+                chaseSpeed = 0;
+                isChasing = false;
+
                 if (LevelManager.Instance != null)
                 {
-                    LevelManager.Instance.PlayerHit();
+                    // Restar una vida en lugar de causar muerte instantánea directa
+                    LevelManager.Instance.PlayerHit(); 
                 }
+                
+                // Cortar TODA la música de tensión del enemigo de inmediato
+                if (heartbeatAudioSource != null) heartbeatAudioSource.Stop();
+                if (ambientAudioSource != null) ambientAudioSource.Stop();
+                if (closeAudioSource != null) closeAudioSource.Stop();
+                hasTriggeredCloseTension = false;
             }
         }
 
         public void ResetToInitialPosition()
         {
+            nextAttackTime = 0f; // Resetear el cooldown de ataque para que pueda volver a atacar
+            isChasing = false;
+
+            // Cortar sonidos de tensión del enemigo al resetearse
+            if (heartbeatAudioSource != null) heartbeatAudioSource.Stop();
+            if (ambientAudioSource != null) ambientAudioSource.Stop();
+            if (closeAudioSource != null) closeAudioSource.Stop();
+            hasTriggeredCloseTension = false;
+
             if (gameObject.activeInHierarchy)
             {
                 StopAllCoroutines();
@@ -836,7 +911,7 @@ namespace CatacumbasWhitemore
             if (rb != null)
             {
                 #pragma warning disable 0618
-                rb.velocity = Vector2.zero;
+                rb.linearVelocity = Vector2.zero;
                 #pragma warning restore 0618
                 rb.position = initialPosition;
             }
@@ -851,7 +926,7 @@ namespace CatacumbasWhitemore
             if (rb != null)
             {
                 #pragma warning disable 0618
-                rb.velocity = Vector2.zero;
+                rb.linearVelocity = Vector2.zero;
                 #pragma warning restore 0618
                 rb.position = initialPosition;
             }
@@ -864,6 +939,21 @@ namespace CatacumbasWhitemore
                 enemyCollider.enabled = true;
                 enemyCollider.isTrigger = false; // Solid desde el inicio para evitar incrustarse en muros
             }
+
+            // --- NUEVO: Disparar audio de aparición y programar ambiencia ---
+            if (spawnSoundClip != null)
+            {
+                spawnAudioSource.PlayOneShot(spawnSoundClip);
+                
+                if (ambientLoopClip != null)
+                {
+                    ambientAudioSource.clip = ambientLoopClip;
+                    // Comienza el loop de ambiencia exactamente cuando termina el sonido de aparición
+                    float spawnLength = spawnSoundClip != null ? spawnSoundClip.length : 0f;
+                    ambientAudioSource.PlayDelayed(spawnLength);
+                }
+            }
+            // -----------------------------------------------------------------
 
             isDelayed = false;
             isSpawnWalkingDown = true;
@@ -1012,13 +1102,19 @@ namespace CatacumbasWhitemore
                 if (rb != null)
                 {
                     #pragma warning disable 0618
-                    rb.velocity = Vector2.zero;
+                    rb.linearVelocity = Vector2.zero;
                     #pragma warning restore 0618
                     rb.position = initialPosition;
                 }
                 if (spriteRenderer != null) spriteRenderer.enabled = false;
                 if (enemyCollider != null) enemyCollider.enabled = false;
                 if (enemyAuraObj != null) enemyAuraObj.SetActive(false);
+
+                // Cortar todo el audio al desactivarse
+                if (ambientAudioSource != null) ambientAudioSource.Stop();
+                if (heartbeatAudioSource != null) heartbeatAudioSource.Stop();
+                if (closeAudioSource != null) closeAudioSource.Stop();
+                hasTriggeredCloseTension = false;
             }
         }
 

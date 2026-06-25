@@ -18,6 +18,26 @@ namespace CatacumbasWhitemore
         [Tooltip("El GameObject del enemigo.")]
         [SerializeField] private GameObject enemy;
 
+       [Header("Audio y Animación de Game Over")]
+        [Tooltip("AudioSource que reproduce la música del nivel para apagarla al perder.")]
+        public AudioSource musicaFondo;
+        [Tooltip("AudioSource dedicado al susto final.")]
+        public AudioSource audioGameOver;
+        [Tooltip("El clip de audio 'Atrapado_2.mp3'.")]
+        public AudioClip sonidoAtrapado;
+
+        [Header("Elementos UI de Game Over")]
+        [Tooltip("La imagen espeluznante de fondo.")]
+        public GameObject fondoEspeluznante;
+        [Tooltip("El panel que dice 'Has desaparecido'.")]
+        public GameObject gameOverTextPanel;
+        [Tooltip("El botón para reiniciar.")]
+        public GameObject restartButton;
+        [Tooltip("El botón para volver al menú.")]
+        public GameObject exitButton;
+        [Tooltip("Imagen negra que ocupa toda la pantalla, usada para el fundido. (Debe tener Alpha en 0 al iniciar)")]
+        public UnityEngine.UI.Image fadeImage;
+
         [Header("Puntos de Spawn / Reinicio")]
         [Tooltip("Punto de inicio donde Edmund reaparece.")]
         [SerializeField] private Transform playerSpawnPoint;
@@ -29,6 +49,7 @@ namespace CatacumbasWhitemore
         [Tooltip("Tiempo de inmunidad temporal después de recibir un golpe (evita bucles de muerte).")]
         [SerializeField] private float invulnerabilityDuration = 2.0f;
         private float invulnerabilityEndTime = 0f;
+        private Vector3 playerRespawnPosition;
 
 
 
@@ -80,6 +101,7 @@ namespace CatacumbasWhitemore
             }
 
             currentLives = maxLives;
+            playerRespawnPosition = (playerSpawnPoint != null) ? playerSpawnPoint.position : (player != null ? player.transform.position : Vector3.zero);
             Time.timeScale = 1f; // Asegurar que el tiempo corra normalmente al inicio
 
             // Configurar dinámicamente la Puerta de Salida (ExitGate) en la posición de la puerta abierta donde sale el enemigo
@@ -125,6 +147,12 @@ namespace CatacumbasWhitemore
         {
             treasureKeys++;
             totalKeysCollected++;
+
+            if (player != null)
+            {
+                playerRespawnPosition = player.transform.position;
+            }
+
             if (GameUI.Instance != null)
             {
                 GameUI.Instance.UpdateTreasureKeysUI(treasureKeys);
@@ -159,6 +187,12 @@ namespace CatacumbasWhitemore
         public void CollectKey(KeyType keyType)
         {
             totalKeysCollected++;
+
+            if (player != null)
+            {
+                playerRespawnPosition = player.transform.position;
+            }
+
             if (keyType == KeyType.PrisonerKey)
             {
                 Debug.Log("¡Llave del Prisionero recolectada!");
@@ -211,9 +245,9 @@ namespace CatacumbasWhitemore
         private void ResetPositions()
         {
             // Resetear jugador
-            if (player != null && playerSpawnPoint != null)
+            if (player != null)
             {
-                player.transform.position = playerSpawnPoint.position;
+                player.transform.position = playerRespawnPosition;
                 
                 // Si el jugador tiene un Rigidbody2D, detener su inercia
                 Rigidbody2D rb = player.GetComponent<Rigidbody2D>();
@@ -250,15 +284,53 @@ namespace CatacumbasWhitemore
             }
         }
 
-        private void GameOver()
+        public void GameOver()
         {
             Time.timeScale = 0f; // Detener la física y lógica del juego
+            Debug.Log("¡Game Over!");
+            
+            // Iniciar la secuencia animada ignorando la pausa del tiempo
+            StartCoroutine(SecuenciaGameOverCoroutine());
+        }
+
+        private System.Collections.IEnumerator SecuenciaGameOverCoroutine()
+        {
+            // 1. Apagar la música general del nivel
+            if (musicaFondo != null) musicaFondo.Stop();
+
+            // 2. Reproducir tu sonido "Atrapado_2.mp3"
+            if (audioGameOver != null && sonidoAtrapado != null)
+            {
+                audioGameOver.PlayOneShot(sonidoAtrapado);
+            }
+
+            // 3. Activar el Canvas del Game Over y limpiar textos viejos
             if (GameUI.Instance != null)
             {
                 GameUI.Instance.ShowGameOverPanel(true);
-                GameUI.Instance.ShowFeedbackMessage("Te has quedado sin linternas de vida.");
+                GameUI.Instance.ShowFeedbackMessage(""); 
             }
-            Debug.Log("¡Game Over!");
+
+            // 4. Mostrar SOLO el fondo espeluznante (todo lo demás apagado)
+            if (fondoEspeluznante != null) fondoEspeluznante.SetActive(true);
+            if (gameOverTextPanel != null) gameOverTextPanel.SetActive(false);
+            if (restartButton != null) restartButton.SetActive(false);
+            if (exitButton != null) exitButton.SetActive(false);
+            
+            // Asegurarnos de que el fundido sea transparente al iniciar
+            if (fadeImage != null) 
+            {
+                fadeImage.gameObject.SetActive(true);
+                fadeImage.color = new Color(0f, 0f, 0f, 0f);
+            }
+
+            // 5. Esperar exactamente 5 segundos de tensión
+            yield return new WaitForSecondsRealtime(5.0f); 
+
+            // 6. Mostrar el texto y los botones
+            if (gameOverTextPanel != null) gameOverTextPanel.SetActive(true);
+            if (restartButton != null) restartButton.SetActive(true);
+            if (exitButton != null) exitButton.SetActive(true);
         }
 
         public void TryExit()
@@ -300,10 +372,43 @@ namespace CatacumbasWhitemore
         }
 
         // Llamado por el botón 'Reiniciar Nivel' en el panel de Game Over
+        // Llamado por el botón 'RestartButton'
         public void RestartLevel()
         {
-            Time.timeScale = 1f; // Reanudar el flujo del tiempo
-            SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+            StartCoroutine(FadeAndLoadScene(SceneManager.GetActiveScene().name));
+        }
+
+        // Llamado por el botón 'ExitButton'
+        public void ExitToMainMenu()
+        {
+            // Opcional: También puedes usar FadeAndLoadScene("Menu") si quieres fundido aquí también.
+            Time.timeScale = 1f;
+            SceneManager.LoadScene("Menu"); 
+        }
+
+        private System.Collections.IEnumerator FadeAndLoadScene(string sceneName)
+        {
+            // Desactivar los botones para que el jugador no haga doble clic durante el fundido
+            if (restartButton != null) restartButton.SetActive(false);
+            if (exitButton != null) exitButton.SetActive(false);
+
+            if (fadeImage != null)
+            {
+                fadeImage.gameObject.SetActive(true);
+                float alpha = 0f;
+                
+                // Fundido gradual a negro (ignora el Time.timeScale = 0)
+                while (alpha < 1f)
+                {
+                    alpha += Time.unscaledDeltaTime * 1.2f; // El 1.2f controla la velocidad del fundido
+                    fadeImage.color = new Color(0f, 0f, 0f, alpha);
+                    yield return null;
+                }
+            }
+            
+            // Reanudar el tiempo y cargar la escena
+            Time.timeScale = 1f; 
+            SceneManager.LoadScene(sceneName);
         }
 
         public void ActualizarDificultadYLuces()
@@ -323,6 +428,16 @@ namespace CatacumbasWhitemore
             }
 
             if (globalLight == null) return;
+
+            // Activar o desactivar la linterna del jugador según si tiene al menos una llave
+            if (player != null)
+            {
+                var pController = player.GetComponent<PlayerController>();
+                if (pController != null)
+                {
+                    pController.SetFlashlightActive(totalKeysCollected >= 1);
+                }
+            }
 
             if (flickerCoroutine != null)
             {
