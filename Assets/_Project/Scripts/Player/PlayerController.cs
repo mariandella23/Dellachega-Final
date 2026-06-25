@@ -14,8 +14,8 @@ namespace CatacumbasWhitemore
         
         [Header("Ajustes de Stamina")]
         public float maxStamina = 100f;
-        public float staminaDrainRate = 25f;
-        public float staminaRegenRate = 15f;
+        public float staminaDrainRate = 14.2857f; // Consumir en 7 segundos (100 / 7)
+        public float staminaRegenRate = 10f;       // Recuperar en 10 segundos (100 / 10)
         public float staminaRegenDelay = 1f;
 
         private float currentStamina;
@@ -197,6 +197,7 @@ namespace CatacumbasWhitemore
             {
                 movementInput = Vector2.zero;
                 isSprinting = false;
+                HandleStamina();
                 UpdateAnimation(); 
                 return;
             }
@@ -367,6 +368,7 @@ namespace CatacumbasWhitemore
                 GameUI.Instance.ShowPanicUI(false);   // La barra violeta se oculta; la timing bar la reemplaza
                 GameUI.Instance.ShowRhythmIndicator(true);
                 GameUI.Instance.ShowFeedbackMessage("¡Presioná ESPACIO en la zona verde!", 2.5f);
+                GameUI.Instance.ShowNote("esconder");
             }
 
             positionBeforeHiding = transform.position;

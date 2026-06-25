@@ -80,6 +80,13 @@ namespace CatacumbasWhitemore
         private Image[] pauseButtonImages;
         private GameObject panicContainerObj;
 
+        [Header("Referencias de Notas Nuevas")]
+        private GameObject notesPanelObj;
+        private Image notesImage;
+        private CanvasGroup notesCanvasGroup;
+        private System.Action notesCallback;
+        private Coroutine notesFadeCoroutine;
+
         private void Awake()
         {
             if (Instance == null) Instance = this;
@@ -280,6 +287,20 @@ namespace CatacumbasWhitemore
 
         private void InitializeTreasureUI()
         {
+            // Cargar los sprites de respirar dinámicamente si no están asignados en el inspector
+            if (lungSprite == null || spacebarSprite == null)
+            {
+                Sprite[] respirarSprites = Resources.LoadAll<Sprite>("respirar anim");
+                if (respirarSprites != null)
+                {
+                    foreach (Sprite s in respirarSprites)
+                    {
+                        if (s.name == "respirar anim_0" && lungSprite == null) lungSprite = s;
+                        if (s.name == "respirar anim_1" && spacebarSprite == null) spacebarSprite = s;
+                    }
+                }
+            }
+
             Canvas canvas = GetComponentInParent<Canvas>();
             if (canvas == null) canvas = FindFirstObjectByType<Canvas>();
             if (canvas == null) return;
@@ -740,6 +761,7 @@ namespace CatacumbasWhitemore
 
             InitializeDangerVignette(canvas, uiLayer);
             InitializePauseUI(canvas, uiLayer);
+            InitializeNotesUI(canvas, uiLayer);
             ShowPanicUI(false);
         }
 
@@ -858,11 +880,18 @@ namespace CatacumbasWhitemore
             if (LevelManager.Instance != null) LevelManager.Instance.AddEvidence();
             if (cardPanel != null) cardPanel.SetActive(false);
 
-            // Reanudar el tiempo del juego al cerrar la carta/pista
-            Time.timeScale = 1f;
+            if (LevelManager.Instance != null && LevelManager.Instance.EvidenceCount >= 3)
+            {
+                ShowNote("escapar");
+            }
+            else
+            {
+                // Reanudar el tiempo del juego al cerrar la carta/pista
+                Time.timeScale = 1f;
 
-            var player = FindFirstObjectByType<PlayerController>();
-            if (player != null) player.SetUIActive(false);
+                var player = FindFirstObjectByType<PlayerController>();
+                if (player != null) player.SetUIActive(false);
+            }
         }
 
         public void ShowCard(int cardIndex)
@@ -1337,6 +1366,160 @@ namespace CatacumbasWhitemore
                         player.SetUIActive(false);
                     }
                 }
+            }
+        }
+
+        private void InitializeNotesUI(Canvas canvas, int uiLayer)
+        {
+            Transform existing = canvas.transform.Find("NotesOverlayPanel");
+            if (existing != null) Destroy(existing.gameObject);
+
+            notesPanelObj = new GameObject("NotesOverlayPanel");
+            notesPanelObj.layer = uiLayer;
+            RectTransform panelRect = notesPanelObj.AddComponent<RectTransform>();
+            panelRect.SetParent(canvas.transform, false);
+            panelRect.anchorMin = Vector2.zero;
+            panelRect.anchorMax = Vector2.one;
+            panelRect.sizeDelta = Vector2.zero;
+            
+            Image panelImg = notesPanelObj.AddComponent<Image>();
+            panelImg.color = new Color(0f, 0f, 0f, 0.85f); // Fondo oscuro semitransparente
+
+            // Agregar CanvasGroup para control de alpha (fade-in)
+            notesCanvasGroup = notesPanelObj.AddComponent<CanvasGroup>();
+            notesCanvasGroup.alpha = 0f;
+
+            // Imagen de la nota
+            GameObject imgObj = new GameObject("NoteImage");
+            imgObj.layer = uiLayer;
+            RectTransform imgRect = imgObj.AddComponent<RectTransform>();
+            imgRect.SetParent(notesPanelObj.transform, false);
+            imgRect.anchorMin = new Vector2(0.5f, 0.5f);
+            imgRect.anchorMax = new Vector2(0.5f, 0.5f);
+            imgRect.pivot = new Vector2(0.5f, 0.5f);
+            imgRect.anchoredPosition = new Vector2(0f, 30f); // Centrado y ligeramente hacia arriba
+            imgRect.sizeDelta = new Vector2(500f, 350f); // Tamaño apropiado para la nota
+
+            notesImage = imgObj.AddComponent<Image>();
+            notesImage.preserveAspect = true;
+
+            // Botón de continuar
+            GameObject btnObj = new GameObject("Button_NoteContinue");
+            btnObj.layer = uiLayer;
+            RectTransform btnRect = btnObj.AddComponent<RectTransform>();
+            btnRect.SetParent(notesPanelObj.transform, false);
+            btnRect.anchorMin = new Vector2(0.5f, 0.5f);
+            btnRect.anchorMax = new Vector2(0.5f, 0.5f);
+            btnRect.pivot = new Vector2(0.5f, 0.5f);
+            btnRect.sizeDelta = new Vector2(180f, 45f);
+            btnRect.anchoredPosition = new Vector2(0f, -220f); // Abajo de la imagen de la nota
+
+            Image btnImg = btnObj.AddComponent<Image>();
+            btnImg.color = new Color(0.16f, 0.15f, 0.18f, 1f);
+
+            Outline outline = btnObj.AddComponent<Outline>();
+            outline.effectColor = new Color(0.75f, 0.55f, 0.45f, 1f);
+            outline.effectDistance = new Vector2(2f, -2f);
+
+            Button btn = btnObj.AddComponent<Button>();
+            Navigation nav = new Navigation();
+            nav.mode = Navigation.Mode.None;
+            btn.navigation = nav;
+
+            ColorBlock cb = btn.colors;
+            cb.normalColor = new Color(0.16f, 0.15f, 0.18f, 1f);
+            cb.highlightedColor = new Color(0.25f, 0.23f, 0.28f, 1f);
+            cb.pressedColor = new Color(0.1f, 0.09f, 0.11f, 1f);
+            cb.selectedColor = new Color(0.16f, 0.15f, 0.18f, 1f);
+            btn.colors = cb;
+
+            GameObject txtObj = new GameObject("Text");
+            txtObj.layer = uiLayer;
+            RectTransform txtRect = txtObj.AddComponent<RectTransform>();
+            txtRect.SetParent(btnObj.transform, false);
+            txtRect.anchorMin = Vector2.zero;
+            txtRect.anchorMax = Vector2.one;
+            txtRect.offsetMin = Vector2.zero;
+            txtRect.offsetMax = Vector2.zero;
+
+            Text txt = txtObj.AddComponent<Text>();
+            txt.text = "CONTINUAR";
+            txt.font = FindDefaultFont();
+            txt.fontSize = 14;
+            txt.color = new Color(0.9f, 0.8f, 0.7f, 1f);
+            txt.alignment = TextAnchor.MiddleCenter;
+
+            btn.onClick.AddListener(OnNotesContinueClicked);
+
+            notesPanelObj.SetActive(false);
+        }
+
+        public void ShowNote(string noteSpriteName, System.Action callback = null)
+        {
+            // Asegurar que el panel esté creado e inicializado
+            if (notesPanelObj == null)
+            {
+                Canvas canvas = GetComponentInParent<Canvas>();
+                if (canvas == null) canvas = FindFirstObjectByType<Canvas>();
+                if (canvas != null)
+                {
+                    InitializeNotesUI(canvas, canvas.gameObject.layer);
+                }
+            }
+
+            Sprite noteSprite = Resources.Load<Sprite>(noteSpriteName);
+            if (noteSprite == null)
+            {
+                Debug.LogError($"[GameUI] No se pudo cargar el sprite de la nota: {noteSpriteName} en Resources.");
+                return;
+            }
+
+            if (notesImage != null) notesImage.sprite = noteSprite;
+            notesCallback = callback;
+
+            if (notesPanelObj != null) notesPanelObj.SetActive(true);
+
+            Time.timeScale = 0f;
+
+            var player = FindFirstObjectByType<PlayerController>();
+            if (player != null) player.SetUIActive(true);
+
+            // Detener cualquier animación previa de fade
+            if (notesFadeCoroutine != null) StopCoroutine(notesFadeCoroutine);
+            notesFadeCoroutine = StartCoroutine(FadeInNotesPanel(1.5f)); // 1.5s fade-in (efecto de disolver)
+        }
+
+        private System.Collections.IEnumerator FadeInNotesPanel(float duration)
+        {
+            if (notesCanvasGroup == null) yield break;
+
+            float elapsed = 0f;
+            notesCanvasGroup.alpha = 0f;
+
+            while (elapsed < duration)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                notesCanvasGroup.alpha = Mathf.Clamp01(elapsed / duration);
+                yield return null;
+            }
+
+            notesCanvasGroup.alpha = 1f;
+        }
+
+        private void OnNotesContinueClicked()
+        {
+            if (notesPanelObj != null) notesPanelObj.SetActive(false);
+
+            Time.timeScale = 1f;
+
+            var player = FindFirstObjectByType<PlayerController>();
+            if (player != null) player.SetUIActive(false);
+
+            if (notesCallback != null)
+            {
+                System.Action cb = notesCallback;
+                notesCallback = null;
+                cb.Invoke();
             }
         }
     }

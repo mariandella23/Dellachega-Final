@@ -138,6 +138,7 @@ namespace CatacumbasWhitemore
                 GameUI.Instance.ShowGameOverPanel(false);
                 GameUI.Instance.UpdateTreasureKeysUI(treasureKeys);
                 GameUI.Instance.UpdateEvidenceUI(evidenceCount);
+                GameUI.Instance.ShowNote("mision");
             }
 
             ActualizarDificultadYLuces();
@@ -217,27 +218,46 @@ namespace CatacumbasWhitemore
             // Si el jugador está en tiempo de inmunidad, ignorar el golpe
             if (Time.time < invulnerabilityEndTime) return;
 
-            currentLives--;
-
-            // Activar inmunidad para evitar bucles de golpes inmediatos
-            invulnerabilityEndTime = Time.time + invulnerabilityDuration;
-
-            // Actualizar interfaz
             if (GameUI.Instance != null)
             {
-                GameUI.Instance.UpdateLivesUI(currentLives);
-            }
+                GameUI.Instance.ShowNote("continuar", () => {
+                    currentLives--;
 
-            if (currentLives <= 0)
-            {
-                GameOver();
+                    // Activar inmunidad para evitar bucles de golpes inmediatos
+                    invulnerabilityEndTime = Time.time + invulnerabilityDuration;
+
+                    // Actualizar interfaz
+                    if (GameUI.Instance != null)
+                    {
+                        GameUI.Instance.UpdateLivesUI(currentLives);
+                    }
+
+                    if (currentLives <= 0)
+                    {
+                        GameOver();
+                    }
+                    else
+                    {
+                        ResetPositions();
+                        if (GameUI.Instance != null)
+                        {
+                            GameUI.Instance.ShowFeedbackMessage("Fuiste atrapado. Volviendo a la zona segura...");
+                        }
+                    }
+                });
             }
             else
             {
-                ResetPositions();
-                if (GameUI.Instance != null)
+                currentLives--;
+                invulnerabilityEndTime = Time.time + invulnerabilityDuration;
+
+                if (currentLives <= 0)
                 {
-                    GameUI.Instance.ShowFeedbackMessage("Fuiste atrapado. Volviendo a la zona segura...");
+                    GameOver();
+                }
+                else
+                {
+                    ResetPositions();
                 }
             }
         }
