@@ -1402,20 +1402,22 @@ namespace CatacumbasWhitemore
 
             notesImage = imgObj.AddComponent<Image>();
             notesImage.preserveAspect = true;
+            notesImage.raycastTarget = false;
 
             // Botón de continuar (invisible, se vuelve bloque verde al pasar el cursor)
             GameObject btnObj = new GameObject("Button_NoteContinue");
             btnObj.layer = uiLayer;
             RectTransform btnRect = btnObj.AddComponent<RectTransform>();
             btnRect.SetParent(notesImage.rectTransform, false);
-            btnRect.anchorMin = new Vector2(0.38f, 0.07f);
-            btnRect.anchorMax = new Vector2(0.62f, 0.18f);
+            btnRect.anchorMin = new Vector2(0.37f, 0.10f);
+            btnRect.anchorMax = new Vector2(0.63f, 0.20f);
             btnRect.pivot = new Vector2(0.5f, 0.5f);
             btnRect.offsetMin = Vector2.zero;
             btnRect.offsetMax = Vector2.zero;
 
             Image btnImg = btnObj.AddComponent<Image>();
             btnImg.color = new Color(0f, 1f, 0f, 0f); // Totalmente transparente por defecto
+            btnImg.raycastTarget = true;
 
             Button btn = btnObj.AddComponent<Button>();
             btn.targetGraphic = btnImg;
@@ -1467,26 +1469,40 @@ namespace CatacumbasWhitemore
                 if (noteSpriteName == "esconder")
                 {
                     // Nota pequeña para esconderse: se ve el fondo del juego detrás
-                    if (panelImg != null) panelImg.color = new Color(0f, 0f, 0f, 0.75f);
+                    if (panelImg != null)
+                    {
+                        panelImg.color = new Color(0f, 0f, 0f, 0.75f);
+                        panelImg.raycastTarget = true;
+                    }
                     imgRect.anchorMin = new Vector2(0.5f, 0.5f);
                     imgRect.anchorMax = new Vector2(0.5f, 0.5f);
                     imgRect.pivot = new Vector2(0.5f, 0.5f);
                     imgRect.anchoredPosition = new Vector2(0f, 30f);
                     imgRect.sizeDelta = new Vector2(500f, 350f);
+                    imgRect.localScale = Vector3.one; // Escala normal
                 }
                 else
                 {
                     // Notas a pantalla completa (mision, escapar, continuar)
-                    if (panelImg != null) panelImg.color = new Color(0f, 0f, 0f, 0f); // Transparente, la nota ya tiene fondo
+                    if (panelImg != null)
+                    {
+                        panelImg.color = new Color(0f, 0f, 0f, 1f); // Fondo negro sólido para tapar completamente la escena
+                        panelImg.raycastTarget = true;
+                    }
                     imgRect.anchorMin = Vector2.zero;
                     imgRect.anchorMax = Vector2.one;
                     imgRect.pivot = new Vector2(0.5f, 0.5f);
                     imgRect.anchoredPosition = Vector2.zero;
                     imgRect.sizeDelta = Vector2.zero;
+                    imgRect.localScale = new Vector3(1.08f, 1.08f, 1.08f); // 8% más grande para que tape toda la escena
                 }
             }
 
-            if (notesPanelObj != null) notesPanelObj.SetActive(true);
+            if (notesPanelObj != null)
+            {
+                notesPanelObj.SetActive(true);
+                notesPanelObj.transform.SetAsLastSibling(); // Llevar al frente de todo el Canvas
+            }
 
             Time.timeScale = 0f;
 
