@@ -1416,23 +1416,15 @@ namespace CatacumbasWhitemore
             btnRect.offsetMax = Vector2.zero;
 
             Image btnImg = btnObj.AddComponent<Image>();
-            btnImg.color = Color.white; // Base blanca con opacidad completa para poder teñir correctamente
+            btnImg.color = new Color(1f, 1f, 1f, 0f); // Totalmente transparente
             btnImg.raycastTarget = true;
 
             Button btn = btnObj.AddComponent<Button>();
             btn.targetGraphic = btnImg;
+            btn.transition = Selectable.Transition.None; // Sin transición visual (siempre transparente)
             Navigation nav = new Navigation();
             nav.mode = Navigation.Mode.None;
             btn.navigation = nav;
-
-            ColorBlock cb = btn.colors;
-            cb.fadeDuration = 0f; // Evita que la transición se congele al estar en pausa (Time.timeScale = 0)
-            cb.normalColor = new Color(1f, 1f, 1f, 0f); // Transparente por defecto
-            cb.highlightedColor = new Color(0.2f, 0.9f, 0.2f, 0.45f); // Bloque verde semitransparente al pasar el mouse
-            cb.pressedColor = new Color(0.1f, 0.7f, 0.1f, 0.6f); // Verde más oscuro al presionar
-            cb.selectedColor = new Color(1f, 1f, 1f, 0f); // Transparente cuando está seleccionado para evitar quedarse verde
-            cb.disabledColor = new Color(1f, 1f, 1f, 0f);
-            btn.colors = cb;
 
             btn.onClick.AddListener(OnNotesContinueClicked);
 
