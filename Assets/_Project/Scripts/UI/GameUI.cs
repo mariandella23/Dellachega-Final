@@ -87,6 +87,18 @@ namespace CatacumbasWhitemore
         private System.Action notesCallback;
         private Coroutine notesFadeCoroutine;
 
+        [Header("Ajustes del Botón de Continuar en Notas")]
+        [Tooltip("Anclaje horizontal mínimo (0 a 1)")]
+        [SerializeField] private float noteButtonAnchorMinX = 0.36f;
+        [Tooltip("Anclaje horizontal máximo (0 a 1)")]
+        [SerializeField] private float noteButtonAnchorMaxX = 0.64f;
+        [Tooltip("Anclaje vertical mínimo (0 a 1)")]
+        [SerializeField] private float noteButtonAnchorMinY = 0.08f;
+        [Tooltip("Anclaje vertical máximo (0 a 1)")]
+        [SerializeField] private float noteButtonAnchorMaxY = 0.20f;
+        [Tooltip("Si se activa, el botón de continuar se volverá verde semi-transparente en el juego para poder ver su tamaño y posición exacta para pruebas.")]
+        [SerializeField] private bool testShowNoteButtonArea = false;
+
         private void Awake()
         {
             if (Instance == null) Instance = this;
@@ -117,6 +129,31 @@ namespace CatacumbasWhitemore
 
         private void Update()
         {
+            // 1. Tecla ESCAPE para Pausar / Despausar / Volver de configuración
+            if (Input.GetKeyDown(KeyCode.Escape))
+            {
+                if (gameOverPanel != null && gameOverPanel.activeSelf) return;
+
+                if (isPaused)
+                {
+                    if (pauseSettingsPanel != null && pauseSettingsPanel.activeSelf)
+                    {
+                        // Si está en configuración, volver al menú de pausa principal
+                        MostrarConfiguracionPausa(false);
+                    }
+                    else
+                    {
+                        // Si está en el menú de pausa principal, reanudar
+                        TogglePauseMenu();
+                    }
+                }
+                else
+                {
+                    TogglePauseMenu();
+                }
+            }
+
+            // 2. Tecla ENTER para Seleccionar / Confirmar / Guardar evidencia
             if (Input.GetKeyDown(KeyCode.Return))
             {
                 if (gameOverPanel != null && gameOverPanel.activeSelf) return;
@@ -125,10 +162,12 @@ namespace CatacumbasWhitemore
                 {
                     if (pauseSettingsPanel != null && pauseSettingsPanel.activeSelf)
                     {
+                        // Confirmar y salir de configuración
                         MostrarConfiguracionPausa(false);
                     }
                     else
                     {
+                        // Ejecutar la opción del menú de pausa seleccionada
                         EjecutarSeleccionPausa();
                     }
                 }
@@ -137,10 +176,6 @@ namespace CatacumbasWhitemore
                     if (cardPanel != null && cardPanel.activeSelf)
                     {
                         SaveEvidence();
-                    }
-                    else
-                    {
-                        TogglePauseMenu();
                     }
                 }
             }
@@ -178,14 +213,34 @@ namespace CatacumbasWhitemore
 
         public void UpdatePanicUI(float fillAmount)
         {
-            if (panicBarFill != null) panicBarFill.fillAmount = fillAmount;
+            if (panicBarFill != null)
+            {
+                panicBarFill.fillAmount = fillAmount;
+                float panicValue = fillAmount * 100f;
+                if (panicValue < 30f)
+                {
+                    panicBarFill.color = new Color(0.15f, 0.85f, 0.35f); // Verde
+                }
+                else if (panicValue < 60f)
+                {
+                    panicBarFill.color = new Color(0.9f, 0.85f, 0.1f); // Amarillo
+                }
+                else if (panicValue < 85f)
+                {
+                    panicBarFill.color = new Color(1f, 0.5f, 0.1f); // Naranja
+                }
+                else
+                {
+                    panicBarFill.color = new Color(0.9f, 0.15f, 0.15f); // Rojo
+                }
+            }
             
             if (panicText != null)
             {
                 int panicValue = Mathf.RoundToInt(fillAmount * 100f);
                 panicText.text = $"Pánico: {panicValue}%";
                 
-                if (panicValue >= 75) panicText.color = new Color(1f, 0.3f, 0.3f);
+                if (panicValue >= 85) panicText.color = new Color(1f, 0.3f, 0.3f); // Rojo si es crítico
                 else panicText.color = Color.white;
             }
         }
@@ -593,7 +648,7 @@ namespace CatacumbasWhitemore
                     Destroy(child.gameObject);
                 }
             }
-
+            // --- BARRA DE PÁNICO SEPARADA (Vuelve a ser independiente) ---
             GameObject panicObj = new GameObject("PanicContainer");
             panicObj.layer = uiLayer;
             RectTransform pRect = panicObj.AddComponent<RectTransform>();
@@ -601,8 +656,8 @@ namespace CatacumbasWhitemore
             this.panicContainerObj = panicObj;
             pRect.anchorMin = new Vector2(0.5f, 0f); 
             pRect.anchorMax = new Vector2(0.5f, 0f);
-            pRect.pivot = new Vector2(0.5f, 0f);
-            pRect.anchoredPosition = new Vector2(0f, 60f); 
+            pRect.pivot = new Vector2(0.5f, 0.5f);
+            pRect.anchoredPosition = new Vector2(0f, 35f); // Colocada abajo de la barra de respiración
             pRect.sizeDelta = new Vector2(180f, 10f); 
 
             Image bg = panicObj.AddComponent<Image>();
@@ -621,7 +676,7 @@ namespace CatacumbasWhitemore
             panicBarFill.type = Image.Type.Filled;
             panicBarFill.fillMethod = Image.FillMethod.Horizontal;
             panicBarFill.fillAmount = 0f;
-            panicBarFill.color = new Color(0.6f, 0.1f, 0.8f); 
+            panicBarFill.color = new Color(0.15f, 0.85f, 0.35f); 
 
             GameObject textObj = new GameObject("PanicText");
             textObj.layer = uiLayer;
@@ -635,12 +690,17 @@ namespace CatacumbasWhitemore
 
             panicText = textObj.AddComponent<Text>();
             panicText.font = FindDefaultFont();
-            panicText.fontSize = 14;
+            if (panicText.font == null) panicText.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+            panicText.fontSize = 12;
             panicText.color = Color.white;
             panicText.alignment = TextAnchor.MiddleCenter;
             panicText.text = "Pánico: 0%";
 
-            // --- TIMING BAR (Zona Segura) ---
+            Outline outlinePanic = textObj.AddComponent<Outline>();
+            outlinePanic.effectColor = Color.black;
+            outlinePanic.effectDistance = new Vector2(1f, -1f);
+
+            // --- MINIJUEGO DE RESPIRACIÓN (Solo barra oscura, bloque verde y cursor blanco) ---
             Transform existingBreath = canvas.transform.Find("BreathingMinigame");
             if (existingBreath != null) Destroy(existingBreath.gameObject);
 
@@ -651,10 +711,10 @@ namespace CatacumbasWhitemore
             breathRect.anchorMin = new Vector2(0.5f, 0f);
             breathRect.anchorMax = new Vector2(0.5f, 0f);
             breathRect.pivot    = new Vector2(0.5f, 0f);
-            breathRect.anchoredPosition = new Vector2(0f, 20f); // Cerca del centro-inferior
-            breathRect.sizeDelta = new Vector2(300f, 120f);     // Ampliado un poco para dar más espacio a los iconos
+            breathRect.anchoredPosition = new Vector2(0f, 65f); // Centrado-inferior, arriba de la barra de pánico
+            breathRect.sizeDelta = new Vector2(300f, 120f);
 
-            // 1. ICONO DEL PULMÓN (arriba, a la izquierda del centro)
+            // 1. Icono del pulmón
             GameObject lungIconObj = new GameObject("LungIcon");
             lungIconObj.layer = uiLayer;
             lungIconRect = lungIconObj.AddComponent<RectTransform>();
@@ -665,8 +725,6 @@ namespace CatacumbasWhitemore
             lungIconRect.anchoredPosition = new Vector2(-45f, 65f);
             lungIconRect.sizeDelta = new Vector2(40f, 40f);
             lungIconImg = lungIconObj.AddComponent<Image>();
-            
-            // Usar el serialized field lungSprite, con fallbacks
             if (lungSprite != null)
             {
                 lungIconImg.sprite = lungSprite;
@@ -676,10 +734,10 @@ namespace CatacumbasWhitemore
             {
                 Sprite loadedSp = Resources.Load<Sprite>("pulmon");
                 if (loadedSp != null) { lungIconImg.sprite = loadedSp; lungIconImg.preserveAspect = true; }
-                else lungIconImg.color = new Color(0.75f, 0.3f, 0.85f, 0.9f); // violeta
+                else lungIconImg.color = new Color(0.75f, 0.3f, 0.85f, 0.9f);
             }
 
-            // 2. ICONO DE LA BARRA ESPACIADORA (arriba, a la derecha del centro)
+            // 2. Icono de la barra espaciadora
             GameObject spaceIconObj = new GameObject("SpacebarIcon");
             spaceIconObj.layer = uiLayer;
             spacebarIconRect = spaceIconObj.AddComponent<RectTransform>();
@@ -690,8 +748,6 @@ namespace CatacumbasWhitemore
             spacebarIconRect.anchoredPosition = new Vector2(35f, 65f);
             spacebarIconRect.sizeDelta = new Vector2(70f, 26f);
             spacebarIconImg = spaceIconObj.AddComponent<Image>();
-            
-            // Usar el serialized field spacebarSprite, con fallbacks
             if (spacebarSprite != null)
             {
                 spacebarIconImg.sprite = spacebarSprite;
@@ -702,7 +758,7 @@ namespace CatacumbasWhitemore
                 spacebarIconImg.color = Color.white;
             }
 
-            // FONDO de la barra
+            // 3. Fondo de la barra
             GameObject barBgObj = new GameObject("TimingBarBG");
             barBgObj.layer = uiLayer;
             RectTransform barBgRect = barBgObj.AddComponent<RectTransform>();
@@ -715,36 +771,35 @@ namespace CatacumbasWhitemore
             Image barBgImg = barBgObj.AddComponent<Image>();
             barBgImg.color = new Color(0.08f, 0.06f, 0.12f, 0.95f);
 
-            // ZONA SEGURA (verde, se achica)
+            // 4. Zona Segura (verde semitransparente)
             GameObject safeZoneObj = new GameObject("SafeZone");
             safeZoneObj.layer = uiLayer;
             RectTransform safeRect = safeZoneObj.AddComponent<RectTransform>();
-            safeRect.SetParent(barBgObj.transform, false);
+            safeRect.SetParent(barBgRect, false);
             safeRect.anchorMin = new Vector2(0.5f, 0f);
             safeRect.anchorMax = new Vector2(0.5f, 1f);
             safeRect.pivot     = new Vector2(0.5f, 0.5f);
             safeRect.anchoredPosition = new Vector2(0f, 0f);
-            safeRect.sizeDelta = new Vector2(140f, 0f); // empieza al 50% del ancho (280/2=140)
+            safeRect.sizeDelta = new Vector2(140f, 0f);
             Image safeImg = safeZoneObj.AddComponent<Image>();
-            safeImg.color = new Color(0.15f, 0.85f, 0.35f, 0.55f); // Verde semitransparente
+            safeImg.color = new Color(0.15f, 0.85f, 0.35f, 0.55f); // Verde semitransparente original
             timingBarSafeZoneRect = safeRect;
 
-            // CURSOR (línea blanca vertical que se mueve)
-            // IMPORTANTE: anchorMin/Max en 0.5 para que el Lerp(-140,140) funcione correctamente
+            // 5. Cursor (línea blanca vertical que se mueve)
             GameObject cursorObj = new GameObject("Cursor");
             cursorObj.layer = uiLayer;
             RectTransform cursorRect = cursorObj.AddComponent<RectTransform>();
-            cursorRect.SetParent(barBgObj.transform, false);
-            cursorRect.anchorMin = new Vector2(0.5f, 0f); // anclado al CENTRO horizontal
+            cursorRect.SetParent(barBgRect, false);
+            cursorRect.anchorMin = new Vector2(0.5f, 0f);
             cursorRect.anchorMax = new Vector2(0.5f, 1f);
             cursorRect.pivot     = new Vector2(0.5f, 0.5f);
-            cursorRect.anchoredPosition = new Vector2(-140f, 0f); // empieza en el borde izquierdo
-            cursorRect.sizeDelta = new Vector2(5f, 0f);  // línea delgada, alto completo
+            cursorRect.anchoredPosition = new Vector2(-140f, 0f);
+            cursorRect.sizeDelta = new Vector2(5f, 0f);
             Image cursorImg = cursorObj.AddComponent<Image>();
-            cursorImg.color = Color.white;
+            cursorImg.color = Color.white; // Blanco
             timingBarCursorRect = cursorRect;
 
-            // FLASH DE FEEDBACK (overlay encima de todo)
+            // 6. Flash de feedback
             GameObject flashObj = new GameObject("FeedbackFlash");
             flashObj.layer = uiLayer;
             RectTransform flashRect = flashObj.AddComponent<RectTransform>();
@@ -754,8 +809,31 @@ namespace CatacumbasWhitemore
             flashRect.offsetMin = Vector2.zero;
             flashRect.offsetMax = Vector2.zero;
             timingBarFeedbackImage = flashObj.AddComponent<Image>();
-            timingBarFeedbackImage.color = new Color(0f, 0f, 0f, 0f); // invisible
+            timingBarFeedbackImage.color = new Color(0f, 0f, 0f, 0f);
             timingBarFeedbackImage.raycastTarget = false;
+
+            // 7. Texto E para salir (arriba)
+            GameObject exitTextObj = new GameObject("ExitInstructionText");
+            exitTextObj.layer = uiLayer;
+            RectTransform exitTextRect = exitTextObj.AddComponent<RectTransform>();
+            exitTextRect.SetParent(breathingMinigameContainer.transform, false);
+            exitTextRect.anchorMin = new Vector2(0.5f, 0f);
+            exitTextRect.anchorMax = new Vector2(0.5f, 0f);
+            exitTextRect.pivot     = new Vector2(0.5f, 0.5f);
+            exitTextRect.anchoredPosition = new Vector2(0f, 105f);
+            exitTextRect.sizeDelta = new Vector2(280f, 20f);
+
+            Text exitText = exitTextObj.AddComponent<Text>();
+            exitText.font = FindDefaultFont();
+            if (exitText.font == null) exitText.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+            exitText.fontSize = 12;
+            exitText.color = new Color(0.9f, 0.8f, 0.6f, 0.9f);
+            exitText.alignment = TextAnchor.MiddleCenter;
+            exitText.text = "Toca E para salir";
+            
+            Outline outlineExit = exitTextObj.AddComponent<Outline>();
+            outlineExit.effectColor = Color.black;
+            outlineExit.effectDistance = new Vector2(1f, -1f);
 
             breathingMinigameContainer.SetActive(false);
 
@@ -1409,14 +1487,22 @@ namespace CatacumbasWhitemore
             btnObj.layer = uiLayer;
             RectTransform btnRect = btnObj.AddComponent<RectTransform>();
             btnRect.SetParent(notesImage.rectTransform, false);
-            btnRect.anchorMin = new Vector2(0.36f, 0.08f);
-            btnRect.anchorMax = new Vector2(0.64f, 0.20f);
+            btnRect.anchorMin = new Vector2(noteButtonAnchorMinX, noteButtonAnchorMinY);
+            btnRect.anchorMax = new Vector2(noteButtonAnchorMaxX, noteButtonAnchorMaxY);
             btnRect.pivot = new Vector2(0.5f, 0.5f);
             btnRect.offsetMin = Vector2.zero;
             btnRect.offsetMax = Vector2.zero;
 
             Image btnImg = btnObj.AddComponent<Image>();
-            btnImg.color = new Color(1f, 1f, 1f, 0f); // Totalmente transparente
+            // Si la opción de prueba está activa, se muestra de color verde semi-transparente
+            if (testShowNoteButtonArea)
+            {
+                btnImg.color = new Color(0f, 1f, 0f, 0.4f);
+            }
+            else
+            {
+                btnImg.color = new Color(1f, 1f, 1f, 0f); // Totalmente transparente
+            }
             btnImg.raycastTarget = true;
 
             Button btn = btnObj.AddComponent<Button>();

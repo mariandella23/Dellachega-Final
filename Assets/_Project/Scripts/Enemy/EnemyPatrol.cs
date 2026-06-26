@@ -166,6 +166,9 @@ namespace CatacumbasWhitemore
             enemyCollider = GetComponent<Collider2D>();
 
             // --- INICIALIZACIÓN DE AUDIO ---
+            ambientLoopClip = Resources.Load<AudioClip>("Dead By Daylight - Nightfall in effect");
+            closeTensionClip = Resources.Load<AudioClip>("Enemigo Cerca");
+
             spawnAudioSource = gameObject.AddComponent<AudioSource>();
             spawnAudioSource.playOnAwake = false;
 
@@ -344,24 +347,8 @@ namespace CatacumbasWhitemore
 
             float distance = Vector2.Distance(transform.position, playerTransform.position);
 
-            // 1. LATIDOS DE CORAZÓN (Loop Dinámico)
-            if (heartbeatClip != null)
-            {
-                float targetVolume = 0f;
-
-                if (distance <= minHeartbeatDistance) targetVolume = maxHeartbeatVolume;
-                else if (distance < maxHeartbeatDistance)
-                {
-                    float t = (maxHeartbeatDistance - distance) / (maxHeartbeatDistance - minHeartbeatDistance);
-                    targetVolume = Mathf.Lerp(0f, maxHeartbeatVolume, t);
-                }
-
-                if (targetVolume > 0.005f && !heartbeatAudioSource.isPlaying) heartbeatAudioSource.Play();
-                
-                heartbeatAudioSource.volume = Mathf.MoveTowards(heartbeatAudioSource.volume, targetVolume, Time.deltaTime * 1.5f);
-
-                if (heartbeatAudioSource.volume <= 0.001f && heartbeatAudioSource.isPlaying) heartbeatAudioSource.Pause();
-            }
+            // 1. LATIDOS DE CORAZÓN (Loop Dinámico removido a petición)
+            // ----------------------------------------------------
 
             // 2. ENEMIGO CERCA (Susto / Alerta para esconderse)
             if (closeTensionClip != null)
@@ -940,18 +927,11 @@ namespace CatacumbasWhitemore
                 enemyCollider.isTrigger = false; // Solid desde el inicio para evitar incrustarse en muros
             }
 
-            // --- NUEVO: Disparar audio de aparición y programar ambiencia ---
-            if (spawnSoundClip != null)
+            // --- NUEVO: Arranca directamente con la música en bucle ---
+            if (ambientLoopClip != null)
             {
-                spawnAudioSource.PlayOneShot(spawnSoundClip);
-                
-                if (ambientLoopClip != null)
-                {
-                    ambientAudioSource.clip = ambientLoopClip;
-                    // Comienza el loop de ambiencia exactamente cuando termina el sonido de aparición
-                    float spawnLength = spawnSoundClip != null ? spawnSoundClip.length : 0f;
-                    ambientAudioSource.PlayDelayed(spawnLength);
-                }
+                ambientAudioSource.clip = ambientLoopClip;
+                ambientAudioSource.Play();
             }
             // -----------------------------------------------------------------
 

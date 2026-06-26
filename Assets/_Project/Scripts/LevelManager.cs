@@ -218,6 +218,17 @@ namespace CatacumbasWhitemore
             // Si el jugador está en tiempo de inmunidad, ignorar el golpe
             if (Time.time < invulnerabilityEndTime) return;
 
+            // Reproducir sonido "Atrapado" al ser capturado
+            AudioClip clipAtrapado = Resources.Load<AudioClip>("Atrapado");
+            if (audioGameOver != null && clipAtrapado != null)
+            {
+                audioGameOver.PlayOneShot(clipAtrapado);
+            }
+            else if (clipAtrapado != null)
+            {
+                AudioSource.PlayClipAtPoint(clipAtrapado, Camera.main.transform.position);
+            }
+
             if (GameUI.Instance != null)
             {
                 GameUI.Instance.ShowNote("continuar", () => {

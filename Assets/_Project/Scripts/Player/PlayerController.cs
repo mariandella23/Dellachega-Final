@@ -32,6 +32,11 @@ namespace CatacumbasWhitemore
 
         // --- Variables de Mecánica de Pánico ---
         private bool hasReachedPanicThreshold = false; // Define si ya se superó el 15%
+        private bool hasShownHideNote = false;         // Control de tutorial de escondite
+        private float timeSinceLastPress = 0f;         // Inactividad en el escondite
+        private int consecutivePanicHits = 0;          // Aciertos acumulados en la sesión
+        private AudioSource heartbeatAudioSource;      // AudioSource para el latido
+        private AudioClip heartbeatClip;               // Clip "Corazon 1"
 
         // --- Variables del Sistema de Timing Bar (Zona Segura) ---
         private float cursorPos = 0f;          // Posición del cursor, 0 a 1
@@ -123,6 +128,16 @@ namespace CatacumbasWhitemore
             currentStamina = maxStamina; 
             currentPanic = 0f;
             hasReachedPanicThreshold = false; // Se resetea al cargar escena
+
+            // Inicializar AudioSource para el latido de pánico/escondite
+            heartbeatAudioSource = gameObject.AddComponent<AudioSource>();
+            heartbeatAudioSource.loop = true;
+            heartbeatAudioSource.playOnAwake = false;
+            heartbeatClip = Resources.Load<AudioClip>("Corazon 1");
+            if (heartbeatClip != null)
+            {
+                heartbeatAudioSource.clip = heartbeatClip;
+            }
 
             if (FindFirstObjectByType<CreadorColisionesRuntime>() == null)
             {
@@ -262,12 +277,17 @@ namespace CatacumbasWhitemore
             if (isHiding)
             {
                 timeSinceHide += Time.deltaTime;
+                timeSinceLastPress += Time.deltaTime;
 
-                // ── 1. CLAUSTROFOBIA PASIVA ──────────────────────────────────────────
-                // El pánico sube siempre. El jugador NUNCA puede quedarse para siempre.
-                currentPanic += claustrophobiaRate * Time.deltaTime;
+                // ── 1. DIFICULTAD PROGRESIVA POR CONSECUTIVOS ─────────────────────────
+                // El bloque verde se hace más pequeño con cada acierto (consecutivePanicHits)
+                // Empieza en 0.35f, baja 0.03f por hit hasta un mínimo de 0.08f
+                safeZoneWidth = Mathf.Max(0.35f - consecutivePanicHits * 0.03f, 0.08f);
 
-                // ── 2. VELOCIDAD DEL CURSOR según enemigo ────────────────────────────
+                // ── 2. VELOCIDAD DEL CURSOR ───────────────────────────────────────────
+                // La velocidad aumenta un 15% por hit
+                float speedMultiplier = 1.0f + consecutivePanicHits * 0.15f;
+
                 float enemySpeedBonus = 0f;
                 GameObject enemy = GameObject.FindWithTag("Enemy");
                 if (enemy != null)
@@ -276,17 +296,25 @@ namespace CatacumbasWhitemore
                     if (dist <= breathingEnemyRadius)
                     {
                         float proximity = Mathf.Clamp01(1f - (dist / breathingEnemyRadius));
-                        enemySpeedBonus = proximity * 0.65f; // hasta +0.65 extra
+                        enemySpeedBonus = proximity * 0.65f; // bonus de enemigo cercano
                     }
                 }
-                // Velocidad base aumenta con el tiempo (de 0.7f a 2.2f en 15s)
-                float baseSpeed = Mathf.Lerp(0.7f, 2.2f, Mathf.Clamp01(timeSinceHide / 15f));
-                cursorSpeed = baseSpeed + enemySpeedBonus;
 
-                // ── 3. ZONA SEGURA se achica con el tiempo (de 30% a 6% en 14s) ─────
-                safeZoneWidth = Mathf.Lerp(0.30f, 0.06f, Mathf.Clamp01(timeSinceHide / 14f));
+                // El cursor va más rápido a medida que sube el pánico (hasta un 2.2x)
+                float panicFactor = 1.0f + (currentPanic / maxPanic) * 1.2f;
+                cursorSpeed = (0.6f * speedMultiplier + enemySpeedBonus) * panicFactor;
 
-                // ── 4. MOVER EL CURSOR (rebota en los bordes) ───────────────────────
+                // ── 3. CLAUSTROFOBIA PASIVA E INACTIVIDAD ─────────────────────────────
+                // Incremento pasivo base
+                currentPanic += 2.0f * Time.deltaTime;
+
+                // Si no se presiona nada durante 2.0 segundos, el pánico sube gradualmente solo
+                if (timeSinceLastPress >= 2.0f)
+                {
+                    currentPanic += 12.0f * Time.deltaTime;
+                }
+
+                // ── 4. MOVER EL CURSOR (rebota en los bordes como péndulo) ────────────
                 cursorPos += cursorDir * cursorSpeed * Time.deltaTime;
                 if (cursorPos >= 1f) { cursorPos = 1f; cursorDir = -1f; }
                 if (cursorPos <= 0f) { cursorPos = 0f; cursorDir =  1f; }
@@ -298,21 +326,22 @@ namespace CatacumbasWhitemore
                 // ── 6. INPUT DEL JUGADOR ─────────────────────────────────────────────
                 if (Input.GetKeyDown(KeyCode.Space) && canPressSpace)
                 {
+                    timeSinceLastPress = 0f; // Reset del temporizador de inactividad
+
                     float safeMin = safeZoneCenter - safeZoneWidth * 0.5f;
                     float safeMax = safeZoneCenter + safeZoneWidth * 0.5f;
 
                     if (cursorPos >= safeMin && cursorPos <= safeMax)
                     {
-                        // ✅ Acertó: en la zona segura. Más al centro = más calma
-                        float precision = 1f - (Mathf.Abs(cursorPos - safeZoneCenter) / (safeZoneWidth * 0.5f));
-                        float calmAmount = Mathf.Lerp(6f, 18f, precision);
-                        currentPanic -= calmAmount;
+                        // ✅ Acertó: baja un 10% de pánico y sumamos hit
+                        currentPanic -= 10f;
+                        consecutivePanicHits++;
                         if (GameUI.Instance != null) GameUI.Instance.ShowTimingFeedback(true);
                     }
                     else
                     {
-                        // ❌ Falló: fuera de la zona segura
-                        currentPanic += 30f;
+                        // ❌ Falló: sube un 20% de pánico, pero NO se reinicia el contador de hits
+                        currentPanic += 20f;
                         if (GameUI.Instance != null) GameUI.Instance.ShowTimingFeedback(false);
                     }
 
@@ -322,6 +351,14 @@ namespace CatacumbasWhitemore
                 // ── 7. ACTUALIZAR UI DE LA BARRA ─────────────────────────────────────
                 if (GameUI.Instance != null)
                     GameUI.Instance.UpdateTimingBar(cursorPos, safeZoneCenter, safeZoneWidth);
+
+                // --- NUEVO: Modificar el latido del corazón según el pánico ---
+                if (heartbeatAudioSource != null && heartbeatAudioSource.isPlaying)
+                {
+                    float panicPct = currentPanic / maxPanic;
+                    heartbeatAudioSource.pitch = Mathf.Lerp(0.8f, 2.0f, panicPct);
+                    heartbeatAudioSource.volume = Mathf.Lerp(0.2f, 0.95f, panicPct);
+                }
 
                 // ── 8. EXPULSIÓN SI PÁNICO AL 100% ───────────────────────────────────
                 if (currentPanic >= maxPanic)
@@ -356,19 +393,33 @@ namespace CatacumbasWhitemore
             // Reiniciar el sistema de timing bar
             cursorPos      = 0f;
             cursorDir      = 1f;
-            cursorSpeed    = 0.45f;
-            safeZoneWidth  = 0.35f;
+            cursorSpeed    = 0.6f; // velocidad inicial lenta
+            safeZoneWidth  = 0.35f; // bloque grande inicial
             timeSinceHide  = 0f;
             canPressSpace  = true;
             pressCooldown  = 0f;
+            timeSinceLastPress = 0f;
+            consecutivePanicHits = 0;
+
+            // Reproducir latido de corazón en loop al esconderse
+            if (heartbeatAudioSource != null && heartbeatClip != null)
+            {
+                heartbeatAudioSource.volume = 0.35f;
+                heartbeatAudioSource.pitch = 1.0f;
+                heartbeatAudioSource.Play();
+            }
 
             if (GameUI.Instance != null)
             {
                 GameUI.Instance.ShowIndicator(GameUI.InteractType.Ninguno, false);
-                GameUI.Instance.ShowPanicUI(false);   // La barra violeta se oculta; la timing bar la reemplaza
+                GameUI.Instance.ShowPanicUI(true);   // La barra de pánico se muestra ahora
                 GameUI.Instance.ShowRhythmIndicator(true);
-                GameUI.Instance.ShowFeedbackMessage("¡Presioná ESPACIO en la zona verde!", 2.5f);
-                GameUI.Instance.ShowNote("esconder");
+                
+                if (!hasShownHideNote)
+                {
+                    hasShownHideNote = true;
+                    GameUI.Instance.ShowNote("esconder");
+                }
             }
 
             positionBeforeHiding = transform.position;
@@ -405,6 +456,16 @@ namespace CatacumbasWhitemore
             timeSinceHide = 0f;
             canPressSpace = true;
             pressCooldown = 0f;
+            currentPanic  = 0f;
+            hasReachedPanicThreshold = false;
+            consecutivePanicHits = 0;
+            timeSinceLastPress = 0f;
+
+            // Detener latido de corazón al salir
+            if (heartbeatAudioSource != null)
+            {
+                heartbeatAudioSource.Stop();
+            }
 
             if (GameUI.Instance != null) 
             {
@@ -442,8 +503,6 @@ namespace CatacumbasWhitemore
             {
                 GameUI.Instance.ShowFeedbackMessage("¡Entraste en pánico y saliste corriendo del escondite!", 3.5f);
             }
-
-            currentPanic = maxPanic; // Subir al máximo
         }
 
         private void MovePlayer()
