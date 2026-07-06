@@ -66,7 +66,8 @@ namespace CatacumbasWhitemore
             Debug.Log($"[TreasureInitializer] Detectados {foundKeys.Count} llaves y {foundChests.Count} cofres existentes en la escena.");
 
             // 1. Inicializar Llaves
-            for (int i = 0; i < 3; i++)
+            int keysToInit = Mathf.Max(3, foundKeys.Count);
+            for (int i = 0; i < keysToInit; i++)
             {
                 string keyName = "llave de tesoro" + (i + 1);
                 GameObject keyObj = null;
@@ -103,7 +104,8 @@ namespace CatacumbasWhitemore
             }
 
             // 2. Inicializar Cofres
-            for (int i = 0; i < 3; i++)
+            int chestsToInit = Mathf.Max(3, foundChests.Count);
+            for (int i = 0; i < chestsToInit; i++)
             {
                 string chestName = "cofre" + (i + 1);
                 GameObject chestObj = null;

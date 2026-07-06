@@ -7,6 +7,11 @@ namespace CatacumbasWhitemore
         [Header("Configuración del Cofre")]
         [Tooltip("Índice de la carta que contiene este cofre (1, 2 o 3).")]
         public int cardIndex = 1;
+        
+        public enum ChestType { Normal, PoisonTrap, Empty }
+        
+        [Tooltip("Tipo de cofre. Normal (da carta), PoisonTrap (veneno, quita vida), Empty (nada).")]
+        public ChestType chestType = ChestType.Normal;
 
         private SpriteRenderer spriteRenderer;
         private bool isOpened = false;
@@ -98,7 +103,7 @@ namespace CatacumbasWhitemore
             player.RemoveNearChest(this);
         }
 
-        public void Open()
+        public void Open(PlayerController player)
         {
             if (isOpened) return;
 
@@ -110,10 +115,32 @@ namespace CatacumbasWhitemore
                 highlightLightObj.SetActive(false);
             }
             
-            // Mostrar la carta correspondiente en el UI
-            if (GameUI.Instance != null)
+            if (chestType == ChestType.PoisonTrap)
             {
-                GameUI.Instance.ShowCard(cardIndex);
+                Debug.Log("¡Cofre trampa (Veneno) abierto!");
+                if (LevelManager.Instance != null) LevelManager.Instance.PlayerHit();
+
+                // Efecto visual de veneno
+                if (spriteRenderer != null) spriteRenderer.color = new Color(0.2f, 0.8f, 0.2f, 1f);
+                if (highlightLightObj != null)
+                {
+                    highlightLightObj.SetActive(true);
+                    var l = highlightLightObj.GetComponent<UnityEngine.Rendering.Universal.Light2D>();
+                    if (l != null) { l.color = Color.green; l.intensity = 2f; }
+                }
+                return; // Evita el oscurecimiento por defecto abajo
+            }
+            else if (chestType == ChestType.Empty)
+            {
+                Debug.Log("Cofre vacío.");
+            }
+            else
+            {
+                // Mostrar la carta correspondiente en el UI
+                if (GameUI.Instance != null)
+                {
+                    GameUI.Instance.ShowCard(cardIndex);
+                }
             }
 
             // Cambiar la apariencia del cofre para indicar que ya se abrió (oscurecerlo)

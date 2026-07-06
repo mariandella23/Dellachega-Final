@@ -20,7 +20,7 @@ namespace CatacumbasWhitemore
         public Vector2 pointB;
         
         [Tooltip("Velocidad del enemigo al merodear.")]
-        public float speed = 2.0f;
+        public float speed = 1.5f;
 
         private int currentPatrolIndex = 0;
         private bool patrolForward = true;
@@ -44,7 +44,7 @@ namespace CatacumbasWhitemore
 
         [Header("Ajustes de Persecución")]
         [Tooltip("Velocidad de persecución cuando el enemigo corre tras de ti.")]
-        [SerializeField] private float chaseSpeed = 3.2f;
+        [SerializeField] private float chaseSpeed = 4.0f;
 
         [Tooltip("Distancia a partir de la cual el enemigo te detecta (guardado por compatibilidad).")]
         [SerializeField] private float detectionRange = 7.5f;
@@ -95,8 +95,8 @@ namespace CatacumbasWhitemore
         private Animator anim;
         private Transform playerTransform;
 
-        private float baseSpeed = 2.0f;
-        private float baseChaseSpeed = 3.2f;
+        private float baseSpeed = 1.5f;
+        private float baseChaseSpeed = 4.0f;
         
         private float nextAttackTime;
         private string currentAnimState;
@@ -129,6 +129,15 @@ namespace CatacumbasWhitemore
         private int currentPathIndex;
         private float pathUpdateTimer = 0f;
         private LineRenderer pathLineRenderer;
+
+        // Anti-atasco: detecta cuando el enemigo debería moverse pero no avanza
+        private float antiStuckTimer = 0f;
+        private Vector2 antiStuckLastPos;
+        private int consecutiveStucks = 0;
+
+        // Indica si este frame se está siguiendo un camino del A* (los nodos ya evitan
+        // las paredes, así que el steering debe interferir menos)
+        private bool followingPath = false;
 
 
         private void Awake()
@@ -189,7 +198,15 @@ namespace CatacumbasWhitemore
 
             if (enemyCollider == null)
             {
-                enemyCollider = gameObject.AddComponent<BoxCollider2D>();
+                enemyCollider = gameObject.AddComponent<CircleCollider2D>();
+                ((CircleCollider2D)enemyCollider).radius = 0.3f; // Radio pequeño para esquivar esquinas
+            }
+            else if (enemyCollider is BoxCollider2D)
+            {
+                // Destruir el collider cuadrado y reemplazarlo por uno circular para que no se trabe
+                Destroy(enemyCollider);
+                enemyCollider = gameObject.AddComponent<CircleCollider2D>();
+                ((CircleCollider2D)enemyCollider).radius = 0.3f;
             }
 
             // Forzar que el colisionador sea sólido
@@ -202,6 +219,30 @@ namespace CatacumbasWhitemore
                 frictionless.friction = 0f;
                 frictionless.bounciness = 0f;
                 enemyCollider.sharedMaterial = frictionless;
+            }
+
+            // Achicar el colisionador físico si supera ~0.9 unidades: el tamaño
+            // automático según el sprite lo hacía más ancho que las puertas y se
+            // atoraba en los marcos. El sprite puede solapar apenas las paredes,
+            // pero el cuerpo pasa por todos lados (estándar en juegos top-down).
+            BoxCollider2D enemyBox = enemyCollider as BoxCollider2D;
+            if (enemyBox != null && enemyCollider.bounds.size.x > 0.01f)
+            {
+                float maxHalf = 0.45f;
+                float ex = enemyCollider.bounds.extents.x;
+                float ey = enemyCollider.bounds.extents.y;
+                Vector2 s = enemyBox.size;
+                if (ex > maxHalf) s.x *= maxHalf / ex;
+                if (ey > maxHalf) s.y *= maxHalf / ey;
+                enemyBox.size = s;
+            }
+
+            // Ajustar la holgura del pathfinding al tamaño real del enemigo: si el A*
+            // traza caminos por huecos donde el cuerpo no entra, el enemigo se traba.
+            if (enemyCollider != null)
+            {
+                float bodyRadius = Mathf.Max(enemyCollider.bounds.extents.x, enemyCollider.bounds.extents.y);
+                Pathfinding2D.clearanceRadius = Mathf.Clamp(bodyRadius * 1.05f, 0.38f, 0.55f);
             }
 
             spriteRenderer = GetComponent<SpriteRenderer>();
@@ -423,7 +464,7 @@ namespace CatacumbasWhitemore
             }
 
             // 2. Escanear obstáculos a una distancia de seguridad reducida para pasillos estrechos
-            float detectionRadius = 1.2f;
+            float detectionRadius = 0.55f;
             Collider2D[] obstacles = Physics2D.OverlapCircleAll(currentPos, detectionRadius);
 
             Vector2 escapeVector = Vector2.zero;
@@ -463,8 +504,8 @@ namespace CatacumbasWhitemore
                     distance = 0.05f;
                 }
 
-                // Colchón de seguridad: si está muy cerca de una pared (menos de 0.55 unidades), empujar activamente
-                float safetyMargin = 0.55f;
+                // Colchón de seguridad: si está muy cerca de una pared, empujar activamente
+                float safetyMargin = 0.3f;
                 if (distance < safetyMargin)
                 {
                     Vector2 pushDir = -obstacleVec.normalized;
@@ -491,10 +532,13 @@ namespace CatacumbasWhitemore
             Vector2 chosenDir = Vector2.zero;
             float maxScore = -999f;
 
+            // Si se sigue un camino del A* (que ya esquiva paredes), el peso del peligro
+            // baja para que el steering no pelee contra el camino en las esquinas.
+            float dangerWeight = followingPath ? 1.8f : 3.5f;
+
             for (int i = 0; i < 24; i++)
             {
-                // Multiplicador alto de peligro (3.5f) para evitar acercarse a las paredes
-                float score = interest[i] - danger[i] * 3.5f;
+                float score = interest[i] - danger[i] * dangerWeight;
                 if (score > maxScore)
                 {
                     maxScore = score;
@@ -519,7 +563,10 @@ namespace CatacumbasWhitemore
             // Esto evita rebotes infinitos en pasillos estrechos o cerca de escondites
             if (closeObstaclesCount > 0 && escapeVector.sqrMagnitude > 0.01f)
             {
-                return (chosenDir.normalized * 1.0f + escapeVector.normalized * 0.8f).normalized;
+                // Siguiendo un camino del A*, el empuje de escape se reduce para no
+                // pelear contra la ruta (causaba órbitas contra paredes y escondites)
+                float escapeWeight = followingPath ? 0.45f : 0.8f;
+                return (chosenDir.normalized * 1.0f + escapeVector.normalized * escapeWeight).normalized;
             }
 
             return chosenDir.normalized;
@@ -561,11 +608,20 @@ namespace CatacumbasWhitemore
                         
                         // El rango base es detectionRange
                         float currentDetectionRange = detectionRange;
-                        
+
                         // Aumentar rango si el pánico es superior a 80
-                        if (player.CurrentPanic > 80f) 
+                        if (player.CurrentPanic > 80f)
                         {
                             currentDetectionRange += 5.0f; // Ampliamos el rango de detección[cite: 9]
+                        }
+
+                        // Detección por sonido (GDD, "Sistema de percepción del Cuidador"):
+                        // los pasos rápidos hacen ruido, correr amplía el radio al que
+                        // el Cuidador te oye (7.5 base -> 15 corriendo). Correr para
+                        // escapar tiene un costo táctico real.
+                        if (player.IsSprinting)
+                        {
+                            currentDetectionRange += 7.5f;
                         }
                         
                         if (distToPlayer <= currentDetectionRange)
@@ -593,24 +649,8 @@ namespace CatacumbasWhitemore
                         currentPathIndex = 0;
                     }
 
-                    if (currentPath != null && currentPathIndex < currentPath.Count)
-                    {
-                        moveTarget = currentPath[currentPathIndex];
-                        if (Vector2.Distance(transform.position, moveTarget) < 0.4f)
-                        {
-                            currentPathIndex++;
-                            if (currentPathIndex < currentPath.Count)
-                            {
-                                moveTarget = currentPath[currentPathIndex];
-                            }
-                        }
-                        shouldMove = true;
-                    }
-                    else
-                    {
-                        moveTarget = playerTransform.position;
-                        shouldMove = true;
-                    }
+                    moveTarget = AdvanceAlongPath(playerTransform.position);
+                    shouldMove = true;
                 }
                 else
                 {
@@ -654,35 +694,37 @@ namespace CatacumbasWhitemore
                             currentPath = null; // Forzar recalculación de camino al cambiar de waypoint
                         }
 
+                        // En patrulla el destino es fijo: solo recalcular si no hay
+                        // camino o ya se consumió (recalcular cada 0.25s era carísimo
+                        // con rutas largas y causaba microtirones)
                         pathUpdateTimer += Time.fixedDeltaTime;
-                        if (pathUpdateTimer >= 0.25f || currentPath == null || currentPath.Count == 0)
+                        bool pathConsumed = (currentPath != null && currentPathIndex >= currentPath.Count);
+                        if (currentPath == null || currentPath.Count == 0 || pathConsumed)
                         {
-                            pathUpdateTimer = 0f;
-                            currentPath = Pathfinding2D.FindPath(transform.position, currentWaypoint);
-                            currentPathIndex = 0;
+                            if (pathUpdateTimer >= 0.4f)
+                            {
+                                pathUpdateTimer = 0f;
+                                currentPath = Pathfinding2D.FindPath(transform.position, currentWaypoint);
+                                currentPathIndex = 0;
+                            }
                         }
 
-                        if (currentPath != null && currentPathIndex < currentPath.Count)
-                        {
-                            moveTarget = currentPath[currentPathIndex];
-                            if (Vector2.Distance(transform.position, moveTarget) < 0.4f)
-                            {
-                                currentPathIndex++;
-                                if (currentPathIndex < currentPath.Count)
-                                {
-                                    moveTarget = currentPath[currentPathIndex];
-                                }
-                            }
-                            shouldMove = true;
-                        }
-                        else
-                        {
-                            moveTarget = currentWaypoint;
-                            shouldMove = true;
-                        }
+                        moveTarget = AdvanceAlongPath(currentWaypoint);
+                        shouldMove = true;
                     }
                 }
                 wasChasingLastFrame = isChasing;
+            }
+
+            if (shouldMove && rb != null && !isSpawnWalkingDown)
+            {
+                CheckIfStuck();
+            }
+            else
+            {
+                antiStuckTimer = 0f;
+                consecutiveStucks = 0;
+                if (rb != null) antiStuckLastPos = rb.position;
             }
 
             if (shouldMove && rb != null)
@@ -713,6 +755,134 @@ namespace CatacumbasWhitemore
                 rb.linearVelocity = Vector2.zero;
                 #pragma warning restore 0618
             }
+        }
+
+        // Devuelve el próximo punto del camino A* a seguir. Avanza el índice al llegar
+        // a cada nodo y saltea nodos intermedios si hay línea de visión directa,
+        // eliminando el zigzag del grid que hacía que el enemigo se trabara en esquinas.
+        private Vector2 AdvanceAlongPath(Vector2 fallbackTarget)
+        {
+            followingPath = false;
+            if (currentPath == null || currentPath.Count == 0) return fallbackTarget;
+
+            while (currentPathIndex < currentPath.Count &&
+                   Vector2.Distance(transform.position, currentPath[currentPathIndex]) < 0.45f)
+            {
+                currentPathIndex++;
+            }
+            if (currentPathIndex >= currentPath.Count) return fallbackTarget;
+
+            int lookahead = Mathf.Min(currentPathIndex + 6, currentPath.Count - 1);
+            for (int i = lookahead; i > currentPathIndex; i--)
+            {
+                if (HasClearLine(transform.position, currentPath[i]))
+                {
+                    currentPathIndex = i;
+                    break;
+                }
+            }
+
+            followingPath = true;
+            return currentPath[currentPathIndex];
+        }
+
+        private bool HasClearLine(Vector2 from, Vector2 to)
+        {
+            Vector2 dir = to - from;
+            float dist = dir.magnitude;
+            if (dist < 0.01f) return true;
+
+            RaycastHit2D[] hits = Physics2D.CircleCastAll(from, 0.35f, dir / dist, dist);
+            foreach (var hit in hits)
+            {
+                Collider2D c = hit.collider;
+                if (c == null || c == enemyCollider || c.isTrigger) continue;
+                if (c.CompareTag("Player") || c.CompareTag("Enemy")) continue;
+                if (c.gameObject.name.ToUpper().Contains("OBJETO")) continue;
+                return false;
+            }
+            return true;
+        }
+
+        // Si el enemigo debería estar moviéndose pero casi no avanza, recalcula el
+        // camino. Si se traba dos veces seguidas en el mismo lugar (chocando contra
+        // un objeto o esquina), se despega activamente del obstáculo más cercano.
+        private void CheckIfStuck()
+        {
+            antiStuckTimer += Time.fixedDeltaTime;
+            if (antiStuckTimer < 0.6f) return;
+
+            if (Vector2.Distance(rb.position, antiStuckLastPos) < 0.15f)
+            {
+                consecutiveStucks++;
+                Debug.LogWarning($"[EnemyPatrol] Atascado en {rb.position} (racha {consecutiveStucks}, persiguiendo: {isChasing}). Recalculando camino...");
+
+                // Descartar el camino actual para forzar un recálculo inmediato
+                currentPath = null;
+                pathUpdateTimer = 1f;
+
+                // Si estaba patrullando, el waypoint actual puede ser inalcanzable: saltarlo
+                if (!isChasing && patrolWaypoints != null && patrolWaypoints.Length > 0)
+                {
+                    if (patrolForward)
+                    {
+                        currentPatrolIndex++;
+                        if (currentPatrolIndex >= patrolWaypoints.Length)
+                        {
+                            patrolForward = false;
+                            currentPatrolIndex = Mathf.Max(0, patrolWaypoints.Length - 2);
+                        }
+                    }
+                    else
+                    {
+                        currentPatrolIndex--;
+                        if (currentPatrolIndex < 0)
+                        {
+                            patrolForward = true;
+                            currentPatrolIndex = Mathf.Min(patrolWaypoints.Length - 1, 1);
+                        }
+                    }
+                }
+
+                // Segunda vez seguida trabado en el mismo lugar: despegarlo del obstáculo
+                if (consecutiveStucks >= 2)
+                {
+                    Vector2 escapeDir = Vector2.zero;
+                    Collider2D[] nearby = Physics2D.OverlapCircleAll(rb.position, 1.0f);
+                    foreach (var obs in nearby)
+                    {
+                        if (obs == null || obs == enemyCollider || obs.isTrigger) continue;
+                        if (obs.CompareTag("Player") || obs.CompareTag("Enemy")) continue;
+
+                        Vector2 closest = obs.ClosestPoint(rb.position);
+                        Vector2 away = rb.position - closest;
+                        if (away.sqrMagnitude < 0.0001f)
+                        {
+                            away = (rb.position - (Vector2)obs.bounds.center);
+                        }
+                        if (away.sqrMagnitude > 0.0001f)
+                        {
+                            escapeDir += away.normalized;
+                        }
+                    }
+
+                    if (escapeDir.sqrMagnitude < 0.01f)
+                    {
+                        escapeDir = Random.insideUnitCircle.normalized;
+                    }
+
+                    // Empujón físico corto para salir del punto de choque
+                    rb.MovePosition(rb.position + escapeDir.normalized * 0.4f);
+                    consecutiveStucks = 0;
+                }
+            }
+            else
+            {
+                consecutiveStucks = 0;
+            }
+
+            antiStuckLastPos = rb.position;
+            antiStuckTimer = 0f;
         }
 
         private void Wander()
@@ -974,10 +1144,11 @@ namespace CatacumbasWhitemore
                 PlayerController player = playerTransform.GetComponent<PlayerController>();
                 if (player != null)
                 {
-                    // La velocidad normal (patrulla) es igual a la del jugador corriendo
-                    speed = player.RunSpeed;
-                    // La velocidad de persecución es ligeramente superior
-                    chaseSpeed = player.RunSpeed + 0.4f;
+                    // Patrulla: más lento que el jugador caminando, para que se lo pueda esquivar.
+                    speed = player.walkSpeed * 0.85f;
+                    // Persecución: más rápido que caminar pero más lento que el sprint.
+                    // Correr sirve para escapar, pero la estamina limita cuánto podés huir.
+                    chaseSpeed = player.RunSpeed * 0.9f;
                     return;
                 }
             }
@@ -1169,7 +1340,38 @@ namespace CatacumbasWhitemore
                 public Node(Vector2 pos) { this.pos = pos; }
             }
 
+            // Holgura mínima entre el centro del enemigo y las paredes. Se ajusta al
+            // tamaño real del colisionador en Start() para no trazar caminos por
+            // huecos donde el cuerpo no entra.
+            public static float clearanceRadius = 0.38f;
+            private static float currentRadius = 0.38f;
+
+            // Caché de celdas bloqueadas por búsqueda: evita repetir miles de
+            // consultas de física al explorar rutas largas.
+            private static Dictionary<Vector2, bool> blockedCache = new Dictionary<Vector2, bool>();
+
             public static List<Vector2> FindPath(Vector2 start, Vector2 target)
+            {
+                currentRadius = clearanceRadius;
+                blockedCache.Clear();
+                List<Vector2> path = FindPathInternal(start, target);
+
+                // Pasajes muy estrechos: reintentar con menos holgura antes de rendirse
+                if (path == null && clearanceRadius > 0.32f)
+                {
+                    currentRadius = 0.3f;
+                    blockedCache.Clear();
+                    path = FindPathInternal(start, target);
+                }
+
+                if (path == null)
+                {
+                    Debug.LogWarning($"[EnemyPatrol] Sin camino de {start} a {target} (distancia {Vector2.Distance(start, target):F1})");
+                }
+                return path;
+            }
+
+            private static List<Vector2> FindPathInternal(Vector2 start, Vector2 target)
             {
                 float cellSize = 0.6f;
                 Vector2 gridStart = RoundToGrid(start, cellSize);
@@ -1246,7 +1448,10 @@ namespace CatacumbasWhitemore
                 Node startNode = new Node(gridStart);
                 openSet.Add(startNode);
 
-                int maxIterations = 500;
+                // Tope alto: la ruta de patrulla tiene tramos de más de 20 unidades y
+                // con 500 iteraciones el A* se rendía antes de encontrar el camino
+                // (el enemigo se quedaba sin ruta). El caché de celdas lo hace barato.
+                int maxIterations = 4000;
                 int iterations = 0;
 
                 while (openSet.Count > 0 && iterations < maxIterations)
@@ -1317,7 +1522,17 @@ namespace CatacumbasWhitemore
 
             private static bool IsPointBlocked(Vector2 point)
             {
-                Collider2D[] hits = Physics2D.OverlapCircleAll(point, 0.38f);
+                bool cached;
+                if (blockedCache.TryGetValue(point, out cached)) return cached;
+
+                bool blocked = IsPointBlockedRaw(point);
+                blockedCache[point] = blocked;
+                return blocked;
+            }
+
+            private static bool IsPointBlockedRaw(Vector2 point)
+            {
+                Collider2D[] hits = Physics2D.OverlapCircleAll(point, currentRadius);
                 foreach (var hit in hits)
                 {
                     if (hit == null) continue;

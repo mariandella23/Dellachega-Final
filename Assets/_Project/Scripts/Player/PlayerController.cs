@@ -7,10 +7,10 @@ namespace CatacumbasWhitemore
     {
         [Header("Ajustes de Movimiento")]
         [Tooltip("Velocidad base al caminar.")]
-        public float walkSpeed = 4f;
+        public float walkSpeed = 5.5f;
 
         [Tooltip("Multiplicador aplicado a la velocidad base cuando se corre.")]
-        [SerializeField] private float sprintMultiplier = 1.6f;
+        [SerializeField] private float sprintMultiplier = 1.7f;
         
         [Header("Ajustes de Stamina")]
         public float maxStamina = 100f;
@@ -78,6 +78,55 @@ namespace CatacumbasWhitemore
 
         public bool IsHiding => isHiding;
 
+        /// <summary>Verdadero mientras corre (sprint activo y en movimiento).
+        /// El Cuidador lo usa para la detección por ruido de pasos (GDD).</summary>
+        public bool IsSprinting => isSprinting;
+
+        // --- Sonido de pasos (la contraparte audible de la detección por ruido) ---
+        // Loops de pasos grabados, elegidos por el equipo (caminar / correr)
+        private AudioSource footstepSource;
+        private AudioClip walkLoopClip;
+        private AudioClip runLoopClip;
+
+        /// <summary>
+        /// Reproduce el loop de pasos mientras el jugador se mueve. Correr suena
+        /// más fuerte: es la señal audible de que el Cuidador te oye de más lejos.
+        /// </summary>
+        private void HandleFootsteps(bool isMoving)
+        {
+            if (footstepSource == null) return;
+
+            AudioClip target = null;
+            if (isMoving && !isHiding)
+            {
+                target = isSprinting ? runLoopClip : walkLoopClip;
+            }
+
+            // Quieto o escondido: silencio total
+            if (target == null)
+            {
+                if (footstepSource.isPlaying) footstepSource.Stop();
+                return;
+            }
+
+            float targetVolume = isSprinting ? 0.95f : 0.85f;
+
+            if (footstepSource.clip != target)
+            {
+                footstepSource.clip = target;
+                footstepSource.loop = true;
+                footstepSource.volume = targetVolume;
+                // Arrancar en un punto al azar del loop para que no suene siempre igual
+                footstepSource.time = Random.Range(0f, Mathf.Max(0f, target.length - 0.5f));
+                footstepSource.Play();
+            }
+            else
+            {
+                footstepSource.volume = targetVolume;
+                if (!footstepSource.isPlaying) footstepSource.Play();
+            }
+        }
+
         private GameObject lanternAuraObj;
         private GameObject lanternConeObj;
         private Vector2 lastMoveDir = Vector2.down; 
@@ -100,6 +149,12 @@ namespace CatacumbasWhitemore
             }
 
             gameObject.tag = "Player";
+
+            // Forzar velocidades mínimas: los valores viejos guardados en la escena
+            // (walk 4 / sprint 1.6) hacían que correr se sintiera lento.
+            // Mínimos = los valores actuales del script (walk 5.5 / sprint 1.7).
+            if (walkSpeed < 5.5f) walkSpeed = 5.5f;
+            if (sprintMultiplier < 1.7f) sprintMultiplier = 1.7f;
 
             if (transform.parent != null) transform.SetParent(null);
 
@@ -138,6 +193,15 @@ namespace CatacumbasWhitemore
             {
                 heartbeatAudioSource.clip = heartbeatClip;
             }
+
+            // Sonido de pasos: caminar suena suave, correr fuerte (el mismo ruido
+            // que amplía el radio de detección del Cuidador)
+            footstepSource = gameObject.AddComponent<AudioSource>();
+            footstepSource.playOnAwake = false;
+            walkLoopClip = Resources.Load<AudioClip>("Sonidos/pasos_caminar_loop");
+            runLoopClip = Resources.Load<AudioClip>("Sonidos/pasos_correr_loop");
+            if (walkLoopClip == null) Debug.LogWarning("[PlayerController] Falta Sonidos/pasos_caminar_loop en Resources.");
+            if (runLoopClip == null) Debug.LogWarning("[PlayerController] Falta Sonidos/pasos_correr_loop en Resources.");
 
             if (FindFirstObjectByType<CreadorColisionesRuntime>() == null)
             {
@@ -186,7 +250,7 @@ namespace CatacumbasWhitemore
                         if (LevelManager.Instance.TreasureKeys > 0)
                         {
                             LevelManager.Instance.UseTreasureKey();
-                            currentChestInRange.Open();
+                            currentChestInRange.Open(this);
                             currentChestInRange = null;
                             if (GameUI.Instance != null) GameUI.Instance.ShowIndicator(GameUI.InteractType.Ninguno, false);
                         }
@@ -244,14 +308,19 @@ namespace CatacumbasWhitemore
             isSprinting = wantToSprint && !isExhausted && isMoving;
 
             HandleStamina();
+            HandleFootsteps(isMoving);
 
             if (movementInput.x < -0.001f)
             {
                 if (spriteRenderer != null) spriteRenderer.flipX = true; 
+                if (lanternAuraObj != null) lanternAuraObj.transform.localPosition = new Vector3(-0.4f, -0.1f, 0f);
+                if (lanternConeObj != null) lanternConeObj.transform.localPosition = new Vector3(-0.4f, -0.1f, 0f);
             }
             else if (movementInput.x > 0.001f)
             {
-                if (spriteRenderer != null) spriteRenderer.flipX = false; 
+                if (spriteRenderer != null) spriteRenderer.flipX = false;
+                if (lanternAuraObj != null) lanternAuraObj.transform.localPosition = new Vector3(0.4f, -0.1f, 0f);
+                if (lanternConeObj != null) lanternConeObj.transform.localPosition = new Vector3(0.4f, -0.1f, 0f);
             }
 
             UpdateAnimation();
@@ -377,6 +446,13 @@ namespace CatacumbasWhitemore
             float minimumPanic = hasReachedPanicThreshold ? (maxPanic * 0.15f) : 0f;
             currentPanic = Mathf.Clamp(currentPanic, minimumPanic, maxPanic);
 
+            if (GameUI.Instance != null) GameUI.Instance.UpdatePanicUI(currentPanic / maxPanic);
+        }
+
+        public void AddPanic(float amount)
+        {
+            currentPanic += amount;
+            currentPanic = Mathf.Clamp(currentPanic, 0f, maxPanic);
             if (GameUI.Instance != null) GameUI.Instance.UpdatePanicUI(currentPanic / maxPanic);
         }
 
@@ -510,8 +586,18 @@ namespace CatacumbasWhitemore
             float currentSpeed = walkSpeed;
             if (isSprinting) currentSpeed *= sprintMultiplier;
 
-            Vector2 targetPosition = rb.position + movementInput * (currentSpeed * Time.fixedDeltaTime);
-            rb.MovePosition(targetPosition);
+            if (movementInput.sqrMagnitude > 0.001f)
+            {
+                Vector2 targetPosition = rb.position + movementInput * (currentSpeed * Time.fixedDeltaTime);
+                rb.MovePosition(targetPosition);
+            }
+            else
+            {
+                // Detener el Rigidbody por completo para evitar que el motor de físicas lo haga "vibrar" al intentar interpolar en el mismo lugar
+                #pragma warning disable 0618
+                if (rb.velocity.sqrMagnitude > 0.001f) rb.velocity = Vector2.zero;
+                #pragma warning restore 0618
+            }
         }
 
         private void UpdateAnimation()
@@ -521,12 +607,22 @@ namespace CatacumbasWhitemore
             bool isMoving = movementInput.sqrMagnitude > 0.001f;
             if (isMoving)
             {
+                anim.speed = 1f;
                 if (isSprinting) ChangeAnimationState("Player_Run");
                 else ChangeAnimationState("Player_Walk");
             }
             else
             {
-                ChangeAnimationState("Player_Idle");
+                // Pedido del docente: el personaje debe quedar TOTALMENTE quieto.
+                // Los cuadros del idle no están perfectamente alineados entre sí y
+                // generaban un temblor, así que se congela la animación en el
+                // primer cuadro mientras no haya movimiento.
+                if (currentAnimState != "Player_Idle")
+                {
+                    anim.Play("Player_Idle", 0, 0f);
+                    currentAnimState = "Player_Idle";
+                }
+                anim.speed = 0f;
             }
         }
 
@@ -760,7 +856,7 @@ namespace CatacumbasWhitemore
 
             lanternAuraObj = new GameObject("PlayerLanternAura");
             lanternAuraObj.transform.SetParent(transform);
-            lanternAuraObj.transform.localPosition = new Vector3(0f, 0f, 0f);
+            lanternAuraObj.transform.localPosition = new Vector3(0.4f, -0.1f, 0f);
 
             var aura = lanternAuraObj.AddComponent<UnityEngine.Rendering.Universal.Light2D>();
             aura.lightType = UnityEngine.Rendering.Universal.Light2D.LightType.Point;
@@ -771,7 +867,7 @@ namespace CatacumbasWhitemore
 
             lanternConeObj = new GameObject("PlayerLanternCone");
             lanternConeObj.transform.SetParent(transform);
-            lanternConeObj.transform.localPosition = new Vector3(0f, 0f, 0f);
+            lanternConeObj.transform.localPosition = new Vector3(0.4f, -0.1f, 0f);
 
             var cone = lanternConeObj.AddComponent<UnityEngine.Rendering.Universal.Light2D>();
             cone.lightType = UnityEngine.Rendering.Universal.Light2D.LightType.Point;

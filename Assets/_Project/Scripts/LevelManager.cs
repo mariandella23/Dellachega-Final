@@ -484,27 +484,39 @@ namespace CatacumbasWhitemore
                     if (enemy != null)
                     {
                         var patrol = enemy.GetComponent<EnemyPatrol>();
-                        if (patrol != null)
-                        {
-                            patrol.SetEnemyActiveState(false);
-                        }
+                        if (patrol != null) patrol.SetEnemyActiveState(false);
                     }
                     break;
                 case 1:
-                    globalLight.intensity = 0.4f;
+                    globalLight.intensity = 0.6f;
+                    globalLight.color = new Color(0.6f, 0.65f, 0.75f);
+                    if (enemy != null)
+                    {
+                        var patrol = enemy.GetComponent<EnemyPatrol>();
+                        if (patrol != null) patrol.SetEnemyActiveState(true);
+                    }
+                    break;
+                case 2:
+                    globalLight.intensity = 0.45f;
+                    globalLight.color = new Color(0.45f, 0.5f, 0.6f);
+                    if (enemy != null)
+                    {
+                        var patrol = enemy.GetComponent<EnemyPatrol>();
+                        if (patrol != null) patrol.SetEnemyActiveState(true);
+                    }
+                    break;
+                case 3:
+                    globalLight.intensity = 0.3f;
                     globalLight.color = new Color(0.3f, 0.35f, 0.45f);
                     if (enemy != null)
                     {
                         var patrol = enemy.GetComponent<EnemyPatrol>();
-                        if (patrol != null)
-                        {
-                            patrol.SetEnemyActiveState(true);
-                        }
+                        if (patrol != null) patrol.SetEnemyActiveState(true);
                     }
                     break;
-                case 2:
-                    globalLight.intensity = 0.15f;
-                    globalLight.color = new Color(0.15f, 0.2f, 0.3f);
+                case 4:
+                    globalLight.intensity = 0.18f;
+                    globalLight.color = new Color(0.2f, 0.25f, 0.35f);
                     if (enemy != null)
                     {
                         var patrol = enemy.GetComponent<EnemyPatrol>();
@@ -515,7 +527,20 @@ namespace CatacumbasWhitemore
                         }
                     }
                     break;
-                case 3:
+                case 5:
+                    globalLight.intensity = 0.08f;
+                    globalLight.color = new Color(0.1f, 0.15f, 0.2f);
+                    if (enemy != null)
+                    {
+                        var patrol = enemy.GetComponent<EnemyPatrol>();
+                        if (patrol != null)
+                        {
+                            patrol.SetEnemyActiveState(true);
+                            patrol.ApplyDifficultySettings();
+                        }
+                    }
+                    break;
+                case 6:
                 default:
                     globalLight.intensity = 0.01f;
                     globalLight.color = new Color(0.05f, 0.05f, 0.1f);

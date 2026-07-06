@@ -60,9 +60,16 @@ namespace CatacumbasWhitemore
                 // Asegurar que limpie el fondo para evitar el efecto de rastro/bucle infinito visual (Clear Flags)
                 cam.clearFlags = CameraClearFlags.SolidColor;
                 cam.backgroundColor = new Color(0.05f, 0.05f, 0.05f, 1f); // Gris oscuro
-                
-                // Asegurar que el tamaño ortográfico sea adecuado (zoom)
-                cam.orthographicSize = 8f;
+
+                // Asegurar que el tamaño ortográfico sea adecuado (zoom).
+                // OJO: solo en la escena del juego. En el menú las imágenes están
+                // escaladas para el zoom propio de esa escena (5), y forzar el del
+                // juego las hacía ver corridas y sin ajustar a la pantalla.
+                bool esEscenaMenu = (GetComponent<MainMenu>() != null) || (FindFirstObjectByType<MainMenu>() != null);
+                if (!esEscenaMenu)
+                {
+                    cam.orthographicSize = 12f;
+                }
 
                 Collider2D col2D = GetComponent<Collider2D>();
                 if (col2D != null)
@@ -186,7 +193,17 @@ namespace CatacumbasWhitemore
             
             // Suavizar el movimiento usando Lerp
             Vector3 smoothedPosition = Vector3.Lerp(transform.position, targetPosition, smoothSpeed * Time.deltaTime);
-            
+
+            // El efecto de Camera Shake fue removido a petición del docente.
+
+            // Anti-temblor: el Lerp nunca termina de llegar y ese arrastre sub-píxel
+            // hacía que el personaje quieto pareciera vibrar. Cuando la cámara está
+            // a menos de 0.02 unidades del destino, se clava ahí y deja de moverse.
+            if ((smoothedPosition - targetPosition).sqrMagnitude < 0.0004f)
+            {
+                smoothedPosition = targetPosition;
+            }
+
             // Mantener el eje Z de la cámara
             smoothedPosition.z = offset.z;
 

@@ -53,7 +53,7 @@ namespace CatacumbasWhitemore
         [Header("Referencias de UI con Imágenes")]
         [SerializeField] private Image[] keyImages;
         [SerializeField] private Image[] evidenceImages;
-        [SerializeField] private Vector3 indicatorOffset = new Vector3(0f, -0.5f, 0f);
+        [SerializeField] private Vector3 indicatorOffset = new Vector3(0f, 1.8f, 0f); // Mostrado sobre la cabeza del jugador
 
         public enum InteractType { Ninguno, Escondite, Llave, Cofre, FaltaLlave }
         private Image currentIndicatorImage;
@@ -93,14 +93,15 @@ namespace CatacumbasWhitemore
         [Tooltip("Anclaje horizontal máximo (0 a 1)")]
         [SerializeField] private float noteButtonAnchorMaxX = 0.64f;
         [Tooltip("Anclaje vertical mínimo (0 a 1)")]
-        [SerializeField] private float noteButtonAnchorMinY = 0.08f;
+        [SerializeField] private float noteButtonAnchorMinY = 0.15f;
         [Tooltip("Anclaje vertical máximo (0 a 1)")]
-        [SerializeField] private float noteButtonAnchorMaxY = 0.20f;
+        [SerializeField] private float noteButtonAnchorMaxY = 0.27f;
         [Tooltip("Si se activa, el botón de continuar se volverá verde semi-transparente en el juego para poder ver su tamaño y posición exacta para pruebas.")]
         [SerializeField] private bool testShowNoteButtonArea = false;
 
         private void Awake()
         {
+            indicatorOffset = new Vector3(0f, 2.2f, 0f); // Forzar por código para ignorar el guardado de Unity
             if (Instance == null) Instance = this;
             else
             {
@@ -857,8 +858,8 @@ namespace CatacumbasWhitemore
                     imgRect.anchorMin = new Vector2(0.5f, 0.5f);
                     imgRect.anchorMax = new Vector2(0.5f, 0.5f);
                     imgRect.pivot = new Vector2(0.5f, 0.5f);
-                    imgRect.anchoredPosition = new Vector2(0f, 20f); // Subir un poquito para dar espacio al botón
-                    imgRect.sizeDelta = new Vector2(340f, 410f); 
+                    imgRect.anchoredPosition = new Vector2(0f, 25f); // Centrado levemente arriba
+                    imgRect.sizeDelta = new Vector2(280f, 340f); // Achicado para que no se corte por los bordes
                 }
             }
 
@@ -874,7 +875,7 @@ namespace CatacumbasWhitemore
                 btnRect.anchorMax = new Vector2(0.5f, 0.5f);
                 btnRect.pivot = new Vector2(0.5f, 0.5f);
                 btnRect.sizeDelta = new Vector2(160f, 40f);
-                btnRect.anchoredPosition = new Vector2(0f, -230f); // Justo abajo de la carta
+                btnRect.anchoredPosition = new Vector2(0f, -170f); // Posicionado justo debajo de la carta achicada
 
                 // Imagen de fondo del botón (Estilo retro)
                 Image btnImg = btnObj.AddComponent<Image>();
@@ -1011,6 +1012,9 @@ namespace CatacumbasWhitemore
 
         private Font FindDefaultFont()
         {
+            // Fuente unificada del sistema visual (IM Fell English)
+            if (FontUnifier.BodyFont != null) return FontUnifier.BodyFont;
+
             if (feedbackText != null && feedbackText.font != null)
             {
                 return feedbackText.font;
@@ -1031,15 +1035,18 @@ namespace CatacumbasWhitemore
             return Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         }
 
-        public void UpdateTreasureKeysUI(int keys)
+        public void UpdateTreasureKeysUI(int currentKeys)
         {
-            if (keysText != null) keysText.text = "Llaves: " + keys;
+            if (keysText != null)
+            {
+                keysText.text = currentKeys.ToString();
+            }
             if (keyImages != null)
             {
                 for (int i = 0; i < keyImages.Length; i++)
                 {
                     if (keyImages[i] == null) continue;
-                    keyImages[i].color = i < keys ? Color.white : new Color(1f, 1f, 1f, 0.2f); 
+                    keyImages[i].color = i < currentKeys ? Color.white : new Color(1f, 1f, 1f, 0.2f); 
                 }
             }
         }
@@ -1198,7 +1205,8 @@ namespace CatacumbasWhitemore
 
             Text pointerTxt = pointerObj.AddComponent<Text>();
             pointerTxt.text = "▶";
-            pointerTxt.font = FindDefaultFont();
+            // Fuente del sistema: las góticas del FontUnifier no incluyen el símbolo ▶
+            pointerTxt.font = (FontUnifier.FallbackFont != null) ? FontUnifier.FallbackFont : FindDefaultFont();
             pointerTxt.fontSize = 12;
             pointerTxt.color = new Color(0.75f, 0.55f, 0.45f, 1f); // Color cobrizo/dorado
             pointerTxt.alignment = TextAnchor.MiddleCenter;
