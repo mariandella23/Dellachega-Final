@@ -51,6 +51,15 @@ namespace CatacumbasWhitemore
         private float mapMaxY;
         private bool hasCalculatedMapBounds = false;
 
+        private float shakeDuration = 0f;
+        private float shakeMagnitude = 0.2f;
+
+        public void ShakeCamera(float duration, float magnitude)
+        {
+            shakeDuration = duration;
+            shakeMagnitude = magnitude;
+        }
+
         private void Awake()
         {
             // Solo limpiar componentes de física si este script está en un objeto con Cámara (evita accidentes si se asignó mal)
@@ -216,6 +225,14 @@ namespace CatacumbasWhitemore
                 }
                 smoothedPosition.x = Mathf.Clamp(smoothedPosition.x, minBounds.x, maxBounds.x);
                 smoothedPosition.y = Mathf.Clamp(smoothedPosition.y, minBounds.y, maxBounds.y);
+            }
+
+            if (shakeDuration > 0f)
+            {
+                Vector2 shakeOffset = Random.insideUnitCircle * shakeMagnitude;
+                smoothedPosition.x += shakeOffset.x;
+                smoothedPosition.y += shakeOffset.y;
+                shakeDuration -= Time.unscaledDeltaTime;
             }
             
             transform.position = smoothedPosition;

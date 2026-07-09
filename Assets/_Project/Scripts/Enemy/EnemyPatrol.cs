@@ -659,6 +659,7 @@ namespace CatacumbasWhitemore
                     if (wasChasingLastFrame)
                     {
                         currentPath = null; // Forzar recalculación al volver a patrulla
+                        EncontrarWaypointMasCercano();
                     }
                     currentSpeed = speed;
 
@@ -821,8 +822,9 @@ namespace CatacumbasWhitemore
                 currentPath = null;
                 pathUpdateTimer = 1f;
 
-                // Si estaba patrullando, el waypoint actual puede ser inalcanzable: saltarlo
-                if (!isChasing && patrolWaypoints != null && patrolWaypoints.Length > 0)
+                // Caso crítico (racha >= 3) durante patrulla: el waypoint actual es inalcanzable.
+                // Saltamos el waypoint y teletransportamos al enemigo al nuevo para cruzar el obstáculo/pared.
+                if (!isChasing && consecutiveStucks >= 3 && patrolWaypoints != null && patrolWaypoints.Length > 0)
                 {
                     if (patrolForward)
                     {
@@ -842,10 +844,15 @@ namespace CatacumbasWhitemore
                             currentPatrolIndex = Mathf.Min(patrolWaypoints.Length - 1, 1);
                         }
                     }
-                }
 
-                // Segunda vez seguida trabado en el mismo lugar: despegarlo del obstáculo
-                if (consecutiveStucks >= 2)
+                    Vector2 targetWaypoint = patrolWaypoints[currentPatrolIndex];
+                    Debug.LogWarning($"[EnemyPatrol] IA persistentemente atascada. Teletransportando directamente al nuevo waypoint {currentPatrolIndex} en {targetWaypoint}");
+                    rb.position = targetWaypoint;
+                    transform.position = targetWaypoint;
+                    consecutiveStucks = 0;
+                }
+                // Caso moderado (racha >= 2): aplicar un empujón físico duro para destrabar de esquinas/escondites
+                else if (consecutiveStucks >= 2)
                 {
                     Vector2 escapeDir = Vector2.zero;
                     Collider2D[] nearby = Physics2D.OverlapCircleAll(rb.position, 1.0f);
@@ -871,9 +878,8 @@ namespace CatacumbasWhitemore
                         escapeDir = Random.insideUnitCircle.normalized;
                     }
 
-                    // Empujón físico corto para salir del punto de choque
-                    rb.MovePosition(rb.position + escapeDir.normalized * 0.4f);
-                    consecutiveStucks = 0;
+                    // Teletransporte físico corto duro (bypasseando colisiones de barrido)
+                    rb.position = rb.position + escapeDir.normalized * 0.4f;
                 }
             }
             else
@@ -883,6 +889,30 @@ namespace CatacumbasWhitemore
 
             antiStuckLastPos = rb.position;
             antiStuckTimer = 0f;
+        }
+
+        private void EncontrarWaypointMasCercano()
+        {
+            if (patrolWaypoints == null || patrolWaypoints.Length == 0) return;
+
+            float minDistance = float.MaxValue;
+            int closestIndex = 0;
+            Vector2 currentPos = transform.position;
+
+            for (int i = 0; i < patrolWaypoints.Length; i++)
+            {
+                float dist = Vector2.Distance(currentPos, patrolWaypoints[i]);
+                if (dist < minDistance)
+                {
+                    minDistance = dist;
+                    closestIndex = i;
+                }
+            }
+
+            currentPatrolIndex = closestIndex;
+            currentPath = null;
+            pathUpdateTimer = 1f; // Forzar recálculo inmediato en el siguiente frame
+            Debug.Log($"[EnemyPatrol] Fin de persecución. Retomando patrulla en el waypoint más cercano (índice {closestIndex}) en {patrolWaypoints[closestIndex]}. Distancia: {minDistance:F1} unidades.");
         }
 
         private void Wander()

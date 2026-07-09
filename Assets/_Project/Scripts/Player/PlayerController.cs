@@ -116,6 +116,8 @@ namespace CatacumbasWhitemore
                 footstepSource.clip = target;
                 footstepSource.loop = true;
                 footstepSource.volume = targetVolume;
+                // Variar el tono ligeramente de manera aleatoria al iniciar
+                footstepSource.pitch = Random.Range(0.93f, 1.07f);
                 // Arrancar en un punto al azar del loop para que no suene siempre igual
                 footstepSource.time = Random.Range(0f, Mathf.Max(0f, target.length - 0.5f));
                 footstepSource.Play();
@@ -123,7 +125,17 @@ namespace CatacumbasWhitemore
             else
             {
                 footstepSource.volume = targetVolume;
-                if (!footstepSource.isPlaying) footstepSource.Play();
+                if (!footstepSource.isPlaying)
+                {
+                    footstepSource.pitch = Random.Range(0.93f, 1.07f);
+                    footstepSource.Play();
+                }
+                else
+                {
+                    // Modulación suave en tiempo real (seno a 8Hz) para simular el ritmo alternado de los pasos
+                    float targetPitch = 1f + Mathf.Sin(Time.time * 10f) * 0.04f;
+                    footstepSource.pitch = Mathf.MoveTowards(footstepSource.pitch, targetPitch, Time.deltaTime * 2f);
+                }
             }
         }
 
@@ -136,6 +148,10 @@ namespace CatacumbasWhitemore
         private TreasureKey currentKeyInRange;
         private KeyItem currentKeyItemInRange;
         private TreasureChest currentChestInRange;
+        private OilItem currentOilInRange;
+        private float maxOilBlocks = 8f;
+        private float currentOil = 8f; // Inicia lleno (8 bloques)
+        private float oilDurationSeconds = 80f; // Cada bloque dura 10 segundos -> 80s duración total
         private bool isUIActive = false;
         private bool isNearExitGate = false;
 
@@ -220,6 +236,27 @@ namespace CatacumbasWhitemore
         {
             HandlePanic(); 
 
+            // --- SISTEMA DE ACEITE DE LINTERNA ---
+            bool shouldHaveFlashlight = LevelManager.Instance != null && LevelManager.Instance.TotalKeysCollected > 0;
+            bool isFlashlightOn = shouldHaveFlashlight && !isHiding && currentOil > 0f;
+
+            if (isFlashlightOn)
+            {
+                currentOil -= (maxOilBlocks / oilDurationSeconds) * Time.deltaTime;
+                currentOil = Mathf.Clamp(currentOil, 0f, maxOilBlocks);
+            }
+
+            // Actualizar el estado visual de la linterna según el aceite restante
+            if (lanternAuraObj != null) lanternAuraObj.SetActive(isFlashlightOn);
+            if (lanternConeObj != null) lanternConeObj.SetActive(isFlashlightOn);
+
+            // Actualizar la interfaz del HUD
+            if (GameUI.Instance != null)
+            {
+                GameUI.Instance.UpdateOilUI(currentOil, maxOilBlocks);
+            }
+            // -------------------------------------
+
             if (isUIActive)
             {
                 if (Input.GetKeyDown(KeyCode.R))
@@ -269,6 +306,11 @@ namespace CatacumbasWhitemore
                 {
                     if (LevelManager.Instance != null) LevelManager.Instance.TryExit();
                 }
+                else if (currentOilInRange != null)
+                {
+                    currentOilInRange.Collect(this);
+                    currentOilInRange = null;
+                }
                 else if (currentHidingSpot != null) Hide();
             }
 
@@ -277,11 +319,12 @@ namespace CatacumbasWhitemore
                 movementInput = Vector2.zero;
                 isSprinting = false;
                 HandleStamina();
+                HandleFootsteps(false);
                 UpdateAnimation(); 
                 return;
             }
 
-            bool isNearAnythingInteractive = (currentHidingSpot != null) || (currentKeyInRange != null) || (currentChestInRange != null);
+            bool isNearAnythingInteractive = (currentHidingSpot != null) || (currentKeyInRange != null) || (currentChestInRange != null) || (currentOilInRange != null);
             if (isNearAnythingInteractive && GameUI.Instance != null)
             {
                 GameUI.Instance.UpdateIndicatorPosition(transform.position);
@@ -831,6 +874,28 @@ namespace CatacumbasWhitemore
             }
         }
 
+        public void SetNearOil(OilItem oil)
+        {
+            currentOilInRange = oil;
+            if (GameUI.Instance != null) GameUI.Instance.ShowIndicator(GameUI.InteractType.Aceite, true);
+        }
+
+        public void RemoveNearOil(OilItem oil)
+        {
+            if (currentOilInRange == oil)
+            {
+                currentOilInRange = null;
+                if (GameUI.Instance != null) GameUI.Instance.ShowIndicator(GameUI.InteractType.Ninguno, false);
+            }
+        }
+
+        public void AddOil(float amount)
+        {
+            currentOil += amount;
+            currentOil = Mathf.Clamp(currentOil, 0f, maxOilBlocks);
+            if (GameUI.Instance != null) GameUI.Instance.UpdateOilUI(currentOil, maxOilBlocks);
+        }
+
         private void SetupLanternLights()
         {
             var allLights = FindObjectsByType<UnityEngine.Rendering.Universal.Light2D>(FindObjectsSortMode.None);
@@ -886,8 +951,8 @@ namespace CatacumbasWhitemore
 
         public void SetFlashlightActive(bool active)
         {
-            if (lanternAuraObj != null) lanternAuraObj.SetActive(active && !isHiding);
-            if (lanternConeObj != null) lanternConeObj.SetActive(active && !isHiding);
+            if (lanternAuraObj != null) lanternAuraObj.SetActive(active && !isHiding && currentOil > 0f);
+            if (lanternConeObj != null) lanternConeObj.SetActive(active && !isHiding && currentOil > 0f);
         }
     }
 }

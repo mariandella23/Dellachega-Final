@@ -32,6 +32,9 @@ namespace CatacumbasWhitemore
 
         private Image panicBarFill;
         private Text panicText; 
+        private Image oilBarFill;
+        private GameObject oilContainerObj; 
+        private Image InputIndicatorOil; 
 
         [Header("Minijuego de Zona Segura (Timing Bar)")]
         [SerializeField] private Sprite lungSprite;
@@ -55,7 +58,7 @@ namespace CatacumbasWhitemore
         [SerializeField] private Image[] evidenceImages;
         [SerializeField] private Vector3 indicatorOffset = new Vector3(0f, 1.8f, 0f); // Mostrado sobre la cabeza del jugador
 
-        public enum InteractType { Ninguno, Escondite, Llave, Cofre, FaltaLlave }
+        public enum InteractType { Ninguno, Escondite, Llave, Cofre, FaltaLlave, Aceite }
         private Image currentIndicatorImage;
 
         [Header("Referencias de Tesoros")]
@@ -315,6 +318,7 @@ namespace CatacumbasWhitemore
             if (InputIndicator1 != null) InputIndicator1.gameObject.SetActive(false);
             if (InputIndicator2 != null) InputIndicator2.gameObject.SetActive(false);
             if (InputIndicator3 != null) InputIndicator3.gameObject.SetActive(false);
+            if (InputIndicatorOil != null) InputIndicatorOil.gameObject.SetActive(false);
 
             currentIndicatorImage = null;
 
@@ -326,6 +330,7 @@ namespace CatacumbasWhitemore
                     case InteractType.Llave: currentIndicatorImage = InputIndicator1; break;
                     case InteractType.Cofre: currentIndicatorImage = InputIndicator2; break;
                     case InteractType.FaltaLlave: currentIndicatorImage = InputIndicator3; break;
+                    case InteractType.Aceite: currentIndicatorImage = InputIndicatorOil; break; // Mostrar Artboard9
                 }
 
                 if (currentIndicatorImage != null) currentIndicatorImage.gameObject.SetActive(true);
@@ -842,6 +847,199 @@ namespace CatacumbasWhitemore
             InitializePauseUI(canvas, uiLayer);
             InitializeNotesUI(canvas, uiLayer);
             ShowPanicUI(false);
+
+            // Crear dinámicamente el indicador flotante para el aceite (Artboard9_0 arriba y Artboard9_1 abajo)
+            GameObject oilIndObj = new GameObject("OilInputIndicator");
+            oilIndObj.layer = uiLayer;
+            RectTransform oilIndRect = oilIndObj.AddComponent<RectTransform>();
+            oilIndRect.SetParent(canvas.transform, false);
+            oilIndRect.anchorMin = new Vector2(0.5f, 0.5f);
+            oilIndRect.anchorMax = new Vector2(0.5f, 0.5f);
+            oilIndRect.pivot = new Vector2(0.5f, 0.5f);
+            oilIndRect.sizeDelta = new Vector2(60f, 95f); // Contenedor vertical más alto
+
+            InputIndicatorOil = oilIndObj.AddComponent<Image>();
+            InputIndicatorOil.color = new Color(0f, 0f, 0f, 0f); // Contenedor transparente
+            InputIndicatorOil.raycastTarget = false;
+
+            // Cargar los sub-sprites de Artboard9
+            Sprite[] artboardSprites = Resources.LoadAll<Sprite>("Artboard9");
+            Sprite oilPromptTopSprite = null;
+            Sprite oilPromptBottomSprite = null;
+
+            if (artboardSprites != null)
+            {
+                foreach (var s in artboardSprites)
+                {
+                    if (s.name == "Artboard9_0") oilPromptTopSprite = s;
+                    if (s.name == "Artboard9_1") oilPromptBottomSprite = s;
+                }
+            }
+
+            // 1. Imagen superior: Artboard9_0 (Llenar linterna)
+            GameObject topImgObj = new GameObject("OilPromptTop");
+            topImgObj.layer = uiLayer;
+            RectTransform topRect = topImgObj.AddComponent<RectTransform>();
+            topRect.SetParent(oilIndObj.transform, false);
+            topRect.anchorMin = new Vector2(0.5f, 1f);
+            topRect.anchorMax = new Vector2(0.5f, 1f);
+            topRect.pivot = new Vector2(0.5f, 1f);
+            topRect.anchoredPosition = new Vector2(0f, 0f); // Alineado al tope superior
+            topRect.sizeDelta = new Vector2(52f, 52f);
+
+            Image topImg = topImgObj.AddComponent<Image>();
+            if (oilPromptTopSprite != null)
+            {
+                topImg.sprite = oilPromptTopSprite;
+                topImg.preserveAspect = true;
+            }
+            else
+            {
+                // Fallback si no encuentra el sub-sprite
+                Sprite mainSprite = Resources.Load<Sprite>("Artboard9");
+                if (mainSprite != null)
+                {
+                    topImg.sprite = mainSprite;
+                    topImg.preserveAspect = true;
+                }
+                else
+                {
+                    topImg.color = new Color(0.9f, 0.6f, 0.1f, 0.8f);
+                }
+            }
+
+            // 2. Imagen inferior: Tecla E (Artboard9_1)
+            GameObject bottomImgObj = new GameObject("OilKeyBottom");
+            bottomImgObj.layer = uiLayer;
+            RectTransform bottomRect = bottomImgObj.AddComponent<RectTransform>();
+            bottomRect.SetParent(oilIndObj.transform, false);
+            bottomRect.anchorMin = new Vector2(0.5f, 0f);
+            bottomRect.anchorMax = new Vector2(0.5f, 0f);
+            bottomRect.pivot = new Vector2(0.5f, 0f);
+            bottomRect.anchoredPosition = new Vector2(0f, 0f); // Alineado al fondo inferior
+            bottomRect.sizeDelta = new Vector2(35f, 35f);
+
+            Image bottomImg = bottomImgObj.AddComponent<Image>();
+            if (oilPromptBottomSprite != null)
+            {
+                bottomImg.sprite = oilPromptBottomSprite;
+                bottomImg.preserveAspect = true;
+            }
+            else
+            {
+                // Fallback cargando el sprite asignado a InputIndicator
+                if (InputIndicator != null)
+                {
+                    bottomImg.sprite = InputIndicator.sprite;
+                    bottomImg.preserveAspect = true;
+                }
+                else
+                {
+                    bottomImg.color = Color.white;
+                }
+            }
+
+            InputIndicatorOil.gameObject.SetActive(false);
+
+            InitializeOilUI(canvas, uiLayer);
+        }
+
+        private void InitializeOilUI(Canvas canvas, int uiLayer)
+        {
+            Transform existing = canvas.transform.Find("OilContainer");
+            if (existing != null) Destroy(existing.gameObject);
+
+            oilContainerObj = new GameObject("OilContainer");
+            oilContainerObj.layer = uiLayer;
+            RectTransform containerRect = oilContainerObj.AddComponent<RectTransform>();
+            containerRect.SetParent(canvas.transform, false);
+
+            containerRect.anchorMin = new Vector2(0f, 1f); // Top-left
+            containerRect.anchorMax = new Vector2(0f, 1f);
+            containerRect.pivot = new Vector2(0f, 1f);
+            containerRect.anchoredPosition = new Vector2(20f, -110f); // Colocado abajo de las vidas
+            containerRect.sizeDelta = new Vector2(220f, 65f);
+            containerRect.localScale = Vector3.one;
+
+            // 1. Texto que dice "ACEITE"
+            GameObject labelObj = new GameObject("OilLabel");
+            labelObj.layer = uiLayer;
+            RectTransform labelRect = labelObj.AddComponent<RectTransform>();
+            labelRect.SetParent(containerRect, false);
+            labelRect.anchorMin = new Vector2(0f, 1f);
+            labelRect.anchorMax = new Vector2(0f, 1f);
+            labelRect.pivot = new Vector2(0f, 1f);
+            labelRect.anchoredPosition = new Vector2(0f, 0f);
+            labelRect.sizeDelta = new Vector2(180f, 20f);
+
+            Text labelText = labelObj.AddComponent<Text>();
+            labelText.text = "ACEITE";
+            labelText.font = FindDefaultFont();
+            labelText.fontSize = 13;
+            labelText.color = new Color(0.75f, 0.55f, 0.45f, 1f); // Color cobrizo/dorado
+            labelText.alignment = TextAnchor.MiddleLeft;
+
+            Outline outlineLabel = labelObj.AddComponent<Outline>();
+            outlineLabel.effectColor = Color.black;
+            outlineLabel.effectDistance = new Vector2(1f, -1f);
+
+            // Cargar los sub-sprites ordenados de la barra de stamina
+            Sprite[] loadedSprites = Resources.LoadAll<Sprite>("barra de stamina");
+            oilSprites = new Sprite[9];
+            if (loadedSprites != null)
+            {
+                foreach (var s in loadedSprites)
+                {
+                    for (int i = 0; i < 9; i++)
+                    {
+                        if (s.name == "barra de stamina_" + i)
+                        {
+                            oilSprites[i] = s;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            // 2. Imagen de la barra (Utiliza sprite-swapping)
+            GameObject barObj = new GameObject("OilBarImage");
+            barObj.layer = uiLayer;
+            RectTransform barRect = barObj.AddComponent<RectTransform>();
+            barRect.SetParent(containerRect, false);
+            barRect.anchorMin = new Vector2(0f, 0f);
+            barRect.anchorMax = new Vector2(0f, 0f);
+            barRect.pivot = new Vector2(0f, 0f);
+            barRect.anchoredPosition = new Vector2(0f, 5f);
+            barRect.sizeDelta = new Vector2(180f, 41f); // Ratio 577/130 = 4.43 -> 180 / 4.43 = 40.6f
+
+            oilBarFill = barObj.AddComponent<Image>();
+            if (oilSprites != null && oilSprites[8] != null)
+            {
+                oilBarFill.sprite = oilSprites[8]; // Inicia llena (stamina_8 es llena)
+                oilBarFill.color = Color.white;
+            }
+            else
+            {
+                oilBarFill.color = new Color(0.9f, 0.6f, 0.1f, 1f);
+            }
+        }
+
+        // Sub-sprites: _8 = lleno (8 bloques), _0 = vacío (0 bloques)
+        private Sprite[] oilSprites;
+
+        public void UpdateOilUI(float currentOil, float maxOil)
+        {
+            if (oilBarFill != null && oilSprites != null && oilSprites.Length > 8)
+            {
+                // currentOil va de 0 a 8
+                int blocksRemaining = Mathf.Clamp(Mathf.RoundToInt(currentOil), 0, 8);
+                int spriteIndex = blocksRemaining; // _8 es llena, _0 es vacía
+                
+                if (oilSprites[spriteIndex] != null)
+                {
+                    oilBarFill.sprite = oilSprites[spriteIndex];
+                }
+            }
         }
 
         private void ConfigurarLayoutCardPanel()
@@ -1094,6 +1292,9 @@ namespace CatacumbasWhitemore
             {
                 Transform livesContainer = canvas.transform.Find("LivesContainer");
                 if (livesContainer != null) livesContainer.gameObject.SetActive(hudActive);
+
+                Transform oilContainer = canvas.transform.Find("OilContainer");
+                if (oilContainer != null) oilContainer.gameObject.SetActive(hudActive);
 
                 Transform statusContainer = canvas.transform.Find("StatusContainer");
                 if (statusContainer != null) statusContainer.gameObject.SetActive(hudActive);

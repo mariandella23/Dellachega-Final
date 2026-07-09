@@ -142,6 +142,7 @@ namespace CatacumbasWhitemore
             }
 
             ActualizarDificultadYLuces();
+            InitializeOilItemsInScene();
         }
 
         public void AddTreasureKey()
@@ -217,6 +218,16 @@ namespace CatacumbasWhitemore
         {
             // Si el jugador está en tiempo de inmunidad, ignorar el golpe
             if (Time.time < invulnerabilityEndTime) return;
+
+            // Sacudir la cámara para dar impacto visual al golpe
+            if (Camera.main != null)
+            {
+                CameraFollow camFollow = Camera.main.GetComponent<CameraFollow>();
+                if (camFollow != null)
+                {
+                    camFollow.ShakeCamera(0.4f, 0.35f);
+                }
+            }
 
             // Reproducir sonido "Atrapado" al ser capturado
             AudioClip clipAtrapado = Resources.Load<AudioClip>("Atrapado");
@@ -561,15 +572,68 @@ namespace CatacumbasWhitemore
         private Coroutine flickerCoroutine;
         private System.Collections.IEnumerator FlickerLightCoroutine(UnityEngine.Rendering.Universal.Light2D light)
         {
+            float baseIntensity = 0.01f;
             while (true)
             {
-                float waitTime = Random.Range(0.2f, 2.5f);
+                // Esperar un intervalo aleatorio entre ráfagas de parpadeos
+                float waitTime = Random.Range(0.5f, 3.5f);
                 yield return new WaitForSeconds(waitTime);
 
-                light.intensity = 0f;
-                yield return new WaitForSeconds(Random.Range(0.05f, 0.15f));
+                // Ráfaga rápida de micro-parpadeos (tiritera)
+                int stutters = Random.Range(2, 6);
+                for (int i = 0; i < stutters; i++)
+                {
+                    light.intensity = Random.Range(0f, 0.003f);
+                    yield return new WaitForSeconds(Random.Range(0.03f, 0.09f));
+                    light.intensity = Random.Range(0.007f, baseIntensity);
+                    yield return new WaitForSeconds(Random.Range(0.03f, 0.09f));
+                }
 
-                light.intensity = 0.01f;
+                // Restaurar la intensidad base al terminar la ráfaga
+                light.intensity = baseIntensity;
+            }
+        }
+
+        private void InitializeOilItemsInScene()
+        {
+            GameObject[] allObjs = Object.FindObjectsByType<GameObject>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            foreach (var obj in allObjs)
+            {
+                // Ignorar elementos de UI (capa 5 es UI)
+                if (obj.layer == 5) continue;
+
+                SpriteRenderer sr = obj.GetComponent<SpriteRenderer>();
+                bool isOil = false;
+
+                // 1. Verificar por nombre de GameObject
+                string nameLower = obj.name.ToLower();
+                if (nameLower.Contains("aceite") || nameLower.Contains("oil"))
+                {
+                    // Evitar el UI o contenedores del HUD por nombre
+                    if (!nameLower.Contains("bar") && !nameLower.Contains("ui") && !nameLower.Contains("container"))
+                    {
+                        isOil = true;
+                    }
+                }
+
+                // 2. Verificar por sprite (¡Infalible! Si usa el sprite 'aceite')
+                if (!isOil && sr != null && sr.sprite != null)
+                {
+                    string spriteNameLower = sr.sprite.name.ToLower();
+                    if (spriteNameLower.Contains("aceite") || spriteNameLower.Contains("oil"))
+                    {
+                        isOil = true;
+                    }
+                }
+
+                if (isOil)
+                {
+                    if (obj.GetComponent<OilItem>() == null)
+                    {
+                        obj.AddComponent<OilItem>();
+                        Debug.Log($"[OilItem] Añadido OilItem component automáticamente a '{obj.name}' en {obj.transform.position}");
+                    }
+                }
             }
         }
     }
