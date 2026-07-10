@@ -450,10 +450,10 @@ namespace CatacumbasWhitemore
                 RectTransform rect = statusContainer.GetComponent<RectTransform>();
                 if (rect != null)
                 {
-                    rect.anchorMin = new Vector2(1f, 1f); // Top-right
-                    rect.anchorMax = new Vector2(1f, 1f);
-                    rect.pivot = new Vector2(1f, 1f);
-                    rect.anchoredPosition = new Vector2(-20f, -20f);
+                    rect.anchorMin = new Vector2(0f, 0f); // Margen inferior izquierdo
+                    rect.anchorMax = new Vector2(0f, 0f);
+                    rect.pivot = new Vector2(0f, 0f);
+                    rect.anchoredPosition = new Vector2(20f, 20f);
                     rect.sizeDelta = new Vector2(150f, 80f);
                 }
 
@@ -475,10 +475,10 @@ namespace CatacumbasWhitemore
                     keyImgObj.layer = uiLayer;
                     RectTransform r = keyImgObj.AddComponent<RectTransform>();
                     r.SetParent(statusContainer, false);
-                    r.anchorMin = new Vector2(1f, 1f);
-                    r.anchorMax = new Vector2(1f, 1f);
-                    r.pivot = new Vector2(1f, 0.5f);
-                    r.anchoredPosition = new Vector2(-15f - i * 35f, -20f);
+                    r.anchorMin = new Vector2(0f, 0f);
+                    r.anchorMax = new Vector2(0f, 0f);
+                    r.pivot = new Vector2(0f, 0.5f);
+                    r.anchoredPosition = new Vector2(15f + i * 35f, 58f);
                     r.sizeDelta = new Vector2(25f, 25f);
 
                     Image img = keyImgObj.AddComponent<Image>();
@@ -496,10 +496,10 @@ namespace CatacumbasWhitemore
                     chestImgObj.layer = uiLayer;
                     RectTransform r = chestImgObj.AddComponent<RectTransform>();
                     r.SetParent(statusContainer, false);
-                    r.anchorMin = new Vector2(1f, 1f);
-                    r.anchorMax = new Vector2(1f, 1f);
-                    r.pivot = new Vector2(1f, 0.5f);
-                    r.anchoredPosition = new Vector2(-15f - i * 35f, -55f);
+                    r.anchorMin = new Vector2(0f, 0f);
+                    r.anchorMax = new Vector2(0f, 0f);
+                    r.pivot = new Vector2(0f, 0.5f);
+                    r.anchoredPosition = new Vector2(15f + i * 35f, 23f);
                     r.sizeDelta = new Vector2(25f, 25f);
 
                     Image img = chestImgObj.AddComponent<Image>();
@@ -508,6 +508,10 @@ namespace CatacumbasWhitemore
                     img.color = new Color(1f, 1f, 1f, 0.2f); // Traslúcido / Fantasma
                     evidenceImages[i] = img;
                 }
+
+                // Contadores numéricos al lado de cada fila de íconos (x0, x1, x2...)
+                keyCountLabel = CrearContadorHUD("KeyCountLabel", new Vector2(122f, 58f), uiLayer, statusContainer);
+                evidenceCountLabel = CrearContadorHUD("EvidenceCountLabel", new Vector2(122f, 23f), uiLayer, statusContainer);
             }
 
             // 2. Barra de Estamina / Cansancio - Centro Superior
@@ -522,7 +526,9 @@ namespace CatacumbasWhitemore
             containerRect.anchorMin = new Vector2(0.5f, 1f); // Top-center
             containerRect.anchorMax = new Vector2(0.5f, 1f);
             containerRect.pivot = new Vector2(0.5f, 1f);
-            containerRect.anchoredPosition = new Vector2(0f, -20f); 
+            // -34 para que la etiqueta "CANSANCIO" (que sobresale 12px por arriba)
+            // quede con el mismo margen de ~20px que el resto del HUD
+            containerRect.anchoredPosition = new Vector2(0f, -34f);
             containerRect.sizeDelta = new Vector2(250f, 35f);
 
             Sprite frameSprite = Resources.Load<Sprite>("cansancio 1"); // El marco/borde vacío
@@ -954,11 +960,11 @@ namespace CatacumbasWhitemore
             RectTransform containerRect = oilContainerObj.AddComponent<RectTransform>();
             containerRect.SetParent(canvas.transform, false);
 
-            containerRect.anchorMin = new Vector2(0f, 1f); // Top-left
-            containerRect.anchorMax = new Vector2(0f, 1f);
-            containerRect.pivot = new Vector2(0f, 1f);
-            containerRect.anchoredPosition = new Vector2(20f, -110f); // Colocado abajo de las vidas
-            containerRect.sizeDelta = new Vector2(220f, 65f);
+            containerRect.anchorMin = new Vector2(1f, 1f); // Margen superior derecho
+            containerRect.anchorMax = new Vector2(1f, 1f);
+            containerRect.pivot = new Vector2(1f, 1f);
+            containerRect.anchoredPosition = new Vector2(-20f, -20f);
+            containerRect.sizeDelta = new Vector2(190f, 56f);
             containerRect.localScale = Vector3.one;
 
             // 1. Texto que dice "ACEITE"
@@ -966,18 +972,18 @@ namespace CatacumbasWhitemore
             labelObj.layer = uiLayer;
             RectTransform labelRect = labelObj.AddComponent<RectTransform>();
             labelRect.SetParent(containerRect, false);
-            labelRect.anchorMin = new Vector2(0f, 1f);
-            labelRect.anchorMax = new Vector2(0f, 1f);
-            labelRect.pivot = new Vector2(0f, 1f);
+            labelRect.anchorMin = new Vector2(1f, 1f);
+            labelRect.anchorMax = new Vector2(1f, 1f);
+            labelRect.pivot = new Vector2(1f, 1f);
             labelRect.anchoredPosition = new Vector2(0f, 0f);
-            labelRect.sizeDelta = new Vector2(180f, 20f);
+            labelRect.sizeDelta = new Vector2(150f, 18f);
 
             Text labelText = labelObj.AddComponent<Text>();
             labelText.text = "ACEITE";
             labelText.font = FindDefaultFont();
             labelText.fontSize = 13;
             labelText.color = new Color(0.75f, 0.55f, 0.45f, 1f); // Color cobrizo/dorado
-            labelText.alignment = TextAnchor.MiddleLeft;
+            labelText.alignment = TextAnchor.MiddleCenter; // Centrado sobre la barra
 
             Outline outlineLabel = labelObj.AddComponent<Outline>();
             outlineLabel.effectColor = Color.black;
@@ -1006,11 +1012,11 @@ namespace CatacumbasWhitemore
             barObj.layer = uiLayer;
             RectTransform barRect = barObj.AddComponent<RectTransform>();
             barRect.SetParent(containerRect, false);
-            barRect.anchorMin = new Vector2(0f, 0f);
-            barRect.anchorMax = new Vector2(0f, 0f);
-            barRect.pivot = new Vector2(0f, 0f);
+            barRect.anchorMin = new Vector2(1f, 0f);
+            barRect.anchorMax = new Vector2(1f, 0f);
+            barRect.pivot = new Vector2(1f, 0f);
             barRect.anchoredPosition = new Vector2(0f, 5f);
-            barRect.sizeDelta = new Vector2(180f, 41f); // Ratio 577/130 = 4.43 -> 180 / 4.43 = 40.6f
+            barRect.sizeDelta = new Vector2(150f, 34f); // Ratio 577/130 = 4.43 -> 150 / 4.43 = 33.9f
 
             oilBarFill = barObj.AddComponent<Image>();
             if (oilSprites != null && oilSprites[8] != null)
@@ -1233,6 +1239,36 @@ namespace CatacumbasWhitemore
             return Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         }
 
+        // Contadores numéricos junto a los íconos de llaves y cofres
+        private Text keyCountLabel;
+        private Text evidenceCountLabel;
+
+        private Text CrearContadorHUD(string name, Vector2 pos, int uiLayer, Transform parent)
+        {
+            GameObject obj = new GameObject(name);
+            obj.layer = uiLayer;
+            RectTransform r = obj.AddComponent<RectTransform>();
+            r.SetParent(parent, false);
+            r.anchorMin = new Vector2(0f, 0f);
+            r.anchorMax = new Vector2(0f, 0f);
+            r.pivot = new Vector2(0f, 0.5f);
+            r.anchoredPosition = pos;
+            r.sizeDelta = new Vector2(45f, 26f);
+
+            Text t = obj.AddComponent<Text>();
+            t.text = "x0";
+            t.font = FindDefaultFont();
+            t.fontSize = 18;
+            t.color = new Color(0.9f, 0.8f, 0.7f, 1f); // Beige claro, como el resto del HUD
+            t.alignment = TextAnchor.MiddleLeft;
+
+            Outline o = obj.AddComponent<Outline>();
+            o.effectColor = Color.black;
+            o.effectDistance = new Vector2(1f, -1f);
+
+            return t;
+        }
+
         public void UpdateTreasureKeysUI(int currentKeys)
         {
             if (keysText != null)
@@ -1244,9 +1280,10 @@ namespace CatacumbasWhitemore
                 for (int i = 0; i < keyImages.Length; i++)
                 {
                     if (keyImages[i] == null) continue;
-                    keyImages[i].color = i < currentKeys ? Color.white : new Color(1f, 1f, 1f, 0.2f); 
+                    keyImages[i].color = i < currentKeys ? Color.white : new Color(1f, 1f, 1f, 0.2f);
                 }
             }
+            if (keyCountLabel != null) keyCountLabel.text = "x" + currentKeys;
         }
 
         public void UpdateEvidenceUI(int count)
@@ -1257,9 +1294,10 @@ namespace CatacumbasWhitemore
                 for (int i = 0; i < evidenceImages.Length; i++)
                 {
                     if (evidenceImages[i] == null) continue;
-                    evidenceImages[i].color = i < count ? Color.white : new Color(1f, 1f, 1f, 0.2f); 
+                    evidenceImages[i].color = i < count ? Color.white : new Color(1f, 1f, 1f, 0.2f);
                 }
             }
+            if (evidenceCountLabel != null) evidenceCountLabel.text = "x" + count;
         }
 
         public void ShowPanicUI(bool show)
