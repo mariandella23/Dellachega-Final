@@ -41,6 +41,8 @@ namespace CatacumbasWhitemore
             camaraPrincipal = GetComponent<Camera>();
             if (camaraPrincipal == null) camaraPrincipal = Camera.main;
 
+            Debug.Log($"[MainMenu] Inicializado. Cámara: {(camaraPrincipal != null ? camaraPrincipal.name : "Nula")}. Usar navegación por cámara: {usarNavegacionCamara}");
+
             if (camaraPrincipal != null && usarNavegacionCamara)
             {
                 Vector3 pos = camaraPrincipal.transform.position;
@@ -136,11 +138,12 @@ namespace CatacumbasWhitemore
             if (camaraPrincipal == null) return;
 
             Vector3 mouseWorldPos = camaraPrincipal.ScreenToWorldPoint(Input.mousePosition);
-            RaycastHit2D hit = Physics2D.Raycast(mouseWorldPos, Vector2.zero);
+            Vector2 mousePos2D = new Vector2(mouseWorldPos.x, mouseWorldPos.y);
+            Collider2D hitCollider = Physics2D.OverlapPoint(mousePos2D);
 
-            if (hit.collider != null)
+            if (hitCollider != null)
             {
-                GameObject hitObj = hit.collider.gameObject;
+                GameObject hitObj = hitCollider.gameObject;
 
                 if (targetY == yInicio)
                 {
@@ -201,14 +204,22 @@ namespace CatacumbasWhitemore
 
         private void DetectarClicColisionador()
         {
-            if (camaraPrincipal == null) return;
+            if (camaraPrincipal == null)
+            {
+                Debug.LogWarning("[MainMenu] La cámara principal es nula, no se pueden detectar clics.");
+                return;
+            }
 
             Vector3 mouseWorldPos = camaraPrincipal.ScreenToWorldPoint(Input.mousePosition);
-            RaycastHit2D hit = Physics2D.Raycast(mouseWorldPos, Vector2.zero);
+            Vector2 mousePos2D = new Vector2(mouseWorldPos.x, mouseWorldPos.y);
+            Collider2D hitCollider = Physics2D.OverlapPoint(mousePos2D);
 
-            if (hit.collider != null)
+            Debug.Log($"[MainMenu] Clic detectado en pos pantalla: {Input.mousePosition} -> pos mundo: {mousePos2D}");
+
+            if (hitCollider != null)
             {
-                GameObject hitObj = hit.collider.gameObject;
+                GameObject hitObj = hitCollider.gameObject;
+                Debug.Log($"[MainMenu] Colisión detectada con: {hitObj.name}");
 
                 if (hitObj == botonInicioJuego || hitObj.name.ToLower().Contains("jugar") || hitObj.name.ToLower().Contains("play") || hitObj.name.ToLower().Contains("inicio"))
                 {

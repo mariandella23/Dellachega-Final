@@ -230,6 +230,13 @@ namespace CatacumbasWhitemore
                 GameObject treasureInit = new GameObject("TreasureInitializer_Auto");
                 treasureInit.AddComponent<TreasureInitializer>();
             }
+
+            if (FindFirstObjectByType<CaretakerEchoSystem>() == null)
+            {
+                GameObject echoSys = new GameObject("CaretakerEchoSystem_Auto");
+                echoSys.AddComponent<CaretakerEchoSystem>();
+                Debug.Log("[PlayerController] CaretakerEchoSystem auto-instanciado en la escena.");
+            }
         }
 
         private void Update()
